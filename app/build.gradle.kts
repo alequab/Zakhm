@@ -7,7 +7,7 @@ plugins {
 
 // Kept outside the project so the signing key can never be committed.
 val signing = Properties().apply {
-    val file = File(System.getProperty("user.home"), ".zakhm/signing.properties")
+    val file = File(System.getProperty("user.home"), ".secrets/android-apps/zakhm/signing.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
