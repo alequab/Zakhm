@@ -171,6 +171,13 @@
     <string name="drives_recording">Recording…</string>
     <string name="tools_summary">Calibrate, reset peaks</string>
     <string name="tools_hint">Calibrate makes the app learn the phone\'s position again; it normally does this by itself. Reset peaks clears the highest G values for this car.</string>
+    <string name="section_updates">Updates</string>
+    <string name="channel_stable">Stable</string>
+    <string name="channel_debug">Debug</string>
+    <string name="update_channel_hint">Stable is the public release. Debug is the developer\'s own build, which sends its log to the developer, and needs a key. Switching offers the other build at once.</string>
+    <string name="update_this_build">This build: %1$s</string>
+    <string name="debug_key_label">Debug key</string>
+    <string name="debug_key_refused">The update server refused this key.</string>
     <string name="guide_step_mount">Fix the phone in a mount. Any angle works, as long as it doesn\'t move.</string>
     <string name="guide_step_source">Choose where speed comes from under Speed source. Phone GPS needs nothing extra.</string>
     <string name="guide_step_drive">Drive. Speed shows straight away. G-force appears after the app has felt the car speed up, brake and turn, usually within half a minute.</string>

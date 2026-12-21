@@ -41,6 +41,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 
+import app.zakhm.core.UpdateChannel
 import app.zakhm.core.SpeedInput
 import app.zakhm.core.TripExport
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +61,20 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _update = MutableStateFlow<UpdateState>(UpdateState.None)
     val update: StateFlow<UpdateState> = _update
+
+    /** The update server turned the debug key down, so settings asks for it again. */
+    private val _debugKeyRefused = MutableStateFlow(false)
+    val debugKeyRefused: StateFlow<Boolean> = _debugKeyRefused
+
+    /** Switches channel (and saves a typed key), then looks for that channel's build at once. */
+    fun chooseChannel(channel: UpdateChannel, key: String? = null) {
+        Updater.choose(getApplication(), channel, key)
+        _debugKeyRefused.value = false
+        val current = _update.value
+        if (current is UpdateState.Downloading || current is UpdateState.Installing) return
+        _update.value = UpdateState.None
+        checkForUpdate()
+    }
 
     init {
         checkForUpdate()
@@ -81,6 +96,9 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch(Dispatchers.IO) {
             val found = try {
                 Updater.check(getApplication())
+            } catch (_: Updater.KeyRefused) {
+                _debugKeyRefused.value = true
+                null
             } catch (_: IOException) {
                 null
             } catch (e: CancellationException) {
@@ -146,6 +164,8 @@ class MainActivity : ComponentActivity() {
     private var gRange by mutableStateOf(DEFAULT_G_RANGE)
     private var gStyle by mutableStateOf(GStyle.CIRCLE)
     private var driveMode by mutableStateOf(false)
+    private var updateChannel by mutableStateOf(UpdateChannel.STABLE)
+    private var hasDebugKey by mutableStateOf(false)
 
     private val preferences by lazy { getSharedPreferences("settings", Context.MODE_PRIVATE) }
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -183,6 +203,8 @@ class MainActivity : ComponentActivity() {
         gRange = preferences.getFloat(KEY_G_RANGE, DEFAULT_G_RANGE.toFloat()).toDouble().takeIf { it in G_RANGES } ?: DEFAULT_G_RANGE
         gStyle = GStyle.entries.firstOrNull { it.name == preferences.getString(KEY_G_STYLE, null) } ?: GStyle.CIRCLE
         driveMode = preferences.getBoolean(KEY_DRIVE_MODE, false)
+        updateChannel = Updater.channel(this)
+        hasDebugKey = Updater.hasDebugKey(this)
 
         // Reading this asks a system service, so it can't be done on every frame.
         chosenLanguage = currentLanguage()
@@ -196,6 +218,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by controller.state.collectAsStateWithLifecycle()
             val update by viewModel.update.collectAsStateWithLifecycle()
+            val debugKeyRefused by viewModel.debugKeyRefused.collectAsStateWithLifecycle()
             // Portrait while the phone is handled; the mount's way round again once it's left alone.
             val inHand = state.snapshot.phoneInHand
             LaunchedEffect(inHand) {
@@ -206,7 +229,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             // The dashboard redraws many times a second, and none of this changes with it.
-            val settings = remember(useMph, rotation, pairedDevices, scannedDevices, scanning, needsBluetoothPermission, chosenLanguage, gView, gRange, gStyle, bluetoothOff, driveMode) {
+            val settings = remember(useMph, rotation, pairedDevices, scannedDevices, scanning, needsBluetoothPermission, chosenLanguage, gView, gRange, gStyle, bluetoothOff, driveMode, updateChannel, hasDebugKey, debugKeyRefused) {
                 ScreenSettings(
                     useMph = useMph,
                     rotation = rotation,
@@ -220,6 +243,10 @@ class MainActivity : ComponentActivity() {
                     pairedDevices = pairedDevices,
                     bluetoothOff = bluetoothOff,
                     driveMode = driveMode,
+                    updateChannel = updateChannel,
+                    needsDebugKey = updateChannel == UpdateChannel.DEBUG && (!hasDebugKey || debugKeyRefused),
+                    debugKeyRefused = debugKeyRefused,
+                    thisBuild = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                 )
             }
             TelemetryScreen(state, update, hasPermission, settings, actions)
@@ -262,6 +289,15 @@ class MainActivity : ComponentActivity() {
             shareTrip = ::shareTrip,
             openTrip = ::openTrip,
             deleteTrip = { controller.deleteTrip(it) },
+            setUpdateChannel = { channel ->
+                updateChannel = channel
+                viewModel.chooseChannel(channel)
+            },
+            saveDebugKey = { key ->
+                updateChannel = UpdateChannel.DEBUG
+                hasDebugKey = key.isNotBlank()
+                viewModel.chooseChannel(UpdateChannel.DEBUG, key)
+            },
         )
     }
 

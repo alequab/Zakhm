@@ -15,6 +15,7 @@ import android.os.Build
 import android.provider.Settings
 import android.view.View
 import app.zakhm.core.AvailableUpdate
+import app.zakhm.core.UpdateChannel
 import app.zakhm.core.UpdateInfo
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -28,6 +29,9 @@ import java.security.MessageDigest
  * newest release and `GET {server}/apk/{versionCode}` serves its APK. The APK's
  * size and SHA-256 are checked first, and Android itself refuses one that isn't
  * signed with this app's key. The user always confirms on Android's own screen.
+ *
+ * The debug channel ([UpdateChannel.DEBUG]) lives under `{server}/debug/` and answers only with the debug key,
+ * typed in settings or built into the debug build. Public builds carry no key.
  */
 object Updater {
     const val EXTRA_SHOW_UPDATE = "show_update"
@@ -37,6 +41,9 @@ object Updater {
     private const val CHANNEL = "updates"
     private const val PREFERENCES = "updater"
     private const val KEY_NOTIFIED = "notified"
+    private const val KEY_CHANNEL = "channel"
+    private const val KEY_DEBUG_KEY = "debug_key"
+    private const val DEBUG_KEY_HEADER = "x-debug-key"
     private const val CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000L
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 30_000
@@ -46,13 +53,39 @@ object Updater {
 
     private val enabled: Boolean get() = server.startsWith("https://")
 
+    /** The channel this build was published on. */
+    val builtChannel: UpdateChannel get() = UpdateChannel.of(BuildConfig.UPDATE_CHANNEL) ?: UpdateChannel.STABLE
+
+    private fun preferences(context: Context) = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+
+    /** The channel chosen in settings, or the build's own until one is chosen. */
+    fun channel(context: Context): UpdateChannel =
+        UpdateChannel.of(preferences(context).getString(KEY_CHANNEL, null)) ?: builtChannel
+
+    private fun debugKey(context: Context): String =
+        preferences(context).getString(KEY_DEBUG_KEY, null).orEmpty().ifEmpty { BuildConfig.DEBUG_KEY }
+
+    fun hasDebugKey(context: Context) = debugKey(context).isNotEmpty()
+
+    /** Saves the channel, and a newly typed debug key if one was given. */
+    fun choose(context: Context, channel: UpdateChannel, key: String? = null) {
+        val edit = preferences(context).edit().putString(KEY_CHANNEL, channel.name)
+        key?.trim()?.let { edit.putString(KEY_DEBUG_KEY, it) }
+        edit.apply()
+    }
+
+    /** The server refused the debug key: wrong, or changed on the server. */
+    class KeyRefused : IOException("The update server refused the debug key")
+
     private fun isArabic(context: Context) =
         context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
 
-    /** The newest release if it's newer than this app. Blocks on the network. */
+    /** The chosen channel's newest build, if it should replace this one. Blocks on the network. */
     fun check(context: Context): AvailableUpdate? {
         if (!enabled) return null
-        val text = open("$server/latest").use { connection ->
+        val channel = channel(context)
+        val key = if (channel == UpdateChannel.DEBUG) debugKey(context).ifEmpty { return null } else null
+        val text = open("$server${channel.latestPath}", key).use { connection ->
             val received = ByteArrayOutputStream()
             val buffer = ByteArray(8 * 1024)
             while (true) {
@@ -63,7 +96,8 @@ object Updater {
             }
             received.toString("UTF-8")
         }
-        return UpdateInfo.parse(text, isArabic(context))?.takeIf { it.versionCode > BuildConfig.VERSION_CODE }
+        return UpdateInfo.parse(text, isArabic(context))?.copy(channel = channel)
+            ?.takeIf { UpdateChannel.offered(it.versionCode, channel, builtChannel, BuildConfig.VERSION_CODE) }
     }
 
     /** Fetches and verifies the APK. Blocks on the network. */
@@ -71,7 +105,8 @@ object Updater {
         val file = File(context.cacheDir, "update.apk")
         val digest = MessageDigest.getInstance("SHA-256")
         var done = 0L
-        open("$server/apk/${update.versionCode}").use { connection ->
+        val key = if (update.channel == UpdateChannel.DEBUG) debugKey(context) else null
+        open("$server${update.channel.apkPath(update.versionCode)}", key).use { connection ->
             file.outputStream().use { out ->
                 val buffer = ByteArray(16 * 1024)
                 var lastPercent = -1
@@ -141,8 +176,9 @@ object Updater {
 
     /** Tells the user about a release, once per version. */
     fun notifyOnce(context: Context, update: AvailableUpdate) {
-        val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-        if (preferences.getInt(KEY_NOTIFIED, 0) >= update.versionCode) return
+        val preferences = preferences(context)
+        val notifiedKey = if (update.channel == UpdateChannel.STABLE) KEY_NOTIFIED else "${KEY_NOTIFIED}_${update.channel.name.lowercase()}"
+        if (preferences.getInt(notifiedKey, 0) >= update.versionCode) return
 
         val manager = context.getSystemService(NotificationManager::class.java)
         val channelName = context.getString(R.string.update_channel)
@@ -163,7 +199,7 @@ object Updater {
             .build()
         try {
             manager.notify(NOTIFICATION_ID, notification)
-            preferences.edit().putInt(KEY_NOTIFIED, update.versionCode).apply()
+            preferences.edit().putInt(notifiedKey, update.versionCode).apply()
         } catch (_: SecurityException) {
             // Notifications are refused. The banner in the app still offers the update.
         }
@@ -174,14 +210,16 @@ object Updater {
         override fun close() = connection.disconnect()
     }
 
-    private fun open(url: String): Connection {
+    private fun open(url: String, debugKey: String? = null): Connection {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = CONNECT_TIMEOUT_MS
         connection.readTimeout = READ_TIMEOUT_MS
         connection.useCaches = false
+        debugKey?.let { connection.setRequestProperty(DEBUG_KEY_HEADER, it) }
         if (connection.responseCode != HttpURLConnection.HTTP_OK) {
             val code = connection.responseCode
             connection.disconnect()
+            if (code == HttpURLConnection.HTTP_UNAUTHORIZED && debugKey != null) throw KeyRefused()
             throw IOException("Server answered $code")
         }
         return Connection(connection)

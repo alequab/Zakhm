@@ -228,5 +228,32 @@ class WorstCaseScreensTest {
     fun aQuarterThousandDrives() { drivesList(drives(250)); save("drives-250") }
 
     @Test
+    @Config(qualifiers = "ar-w320dp-h568dp-port-xhdpi", fontScale = 1.5f)
+    fun debugChannelAsksForItsKey() {
+        compose.setContent {
+            DashTheme(CarTheme.DEFAULT) {
+                Box(Modifier.fillMaxSize().background(Background).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    SettingsScreen(
+                        state(),
+                        settings.copy(
+                            language = AppLanguage.ARABIC,
+                            updateChannel = app.zakhm.core.UpdateChannel.DEBUG,
+                            needsDebugKey = true,
+                            debugKeyRefused = true,
+                            thisBuild = "1.6.5-debug (27)",
+                        ),
+                        actions,
+                        onClose = {},
+                        startPage = "TOOLS",
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("رفض خادم التحديث هذا المفتاح.").assertExists()
+        compose.onNodeWithText("هذه النسخة: \u20661.6.5-debug (27)\u2069").assertExists()
+        save("tools-debug-key-ar")
+    }
+
+    @Test
     fun oneCar() { settingsPage("CAR", state(carCount = 1)); save("cars-one") }
 }

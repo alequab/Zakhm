@@ -171,6 +171,13 @@
     <string name="drives_recording">جارٍ التسجيل…</string>
     <string name="tools_summary">معايرة، تصفير أعلى القيم</string>
     <string name="tools_hint">المعايرة تجعل التطبيق يتعلّم وضع الهاتف من جديد، وهو يفعل ذلك بنفسه عادةً. وتصفير أعلى القيم يمسح أعلى قيم G لهذه السيارة.</string>
+    <string name="section_updates">التحديثات</string>
+    <string name="channel_stable">المستقرة</string>
+    <string name="channel_debug">التصحيح</string>
+    <string name="update_channel_hint">النسخة المستقرة هي الإصدار العام. ونسخة التصحيح هي نسخة المطوّر الخاصة، وترسل سجلّها إلى المطوّر، وتحتاج إلى مفتاح. والتبديل يعرض النسخة الأخرى فورًا.</string>
+    <string name="update_this_build">هذه النسخة: %1$s</string>
+    <string name="debug_key_label">مفتاح التصحيح</string>
+    <string name="debug_key_refused">رفض خادم التحديث هذا المفتاح.</string>
     <string name="guide_step_mount">ثبّت الهاتف في حامل. تصلح أي زاوية ما دام لا يتحرك.</string>
     <string name="guide_step_source">اختر مصدر السرعة من قسم مصدر السرعة. GPS الهاتف لا يحتاج إلى شيء إضافي.</string>
     <string name="guide_step_drive">قُد السيارة. تظهر السرعة فورًا، وتظهر قوة G بعد أن يشعر التطبيق بتسارع السيارة وفرملتها وانعطافها، خلال نصف دقيقة غالبًا.</string>

@@ -89,6 +89,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -104,6 +105,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
+import app.zakhm.core.UpdateChannel
 import app.zakhm.core.CalibrationState
 import app.zakhm.core.CarIdentity
 import app.zakhm.core.CarProfile
@@ -161,6 +163,13 @@ data class ScreenSettings(
     val bluetoothOff: Boolean = false,
     /** While driving, the dashboard keeps only the readings once it has been left untouched a while. */
     val driveMode: Boolean = false,
+    /** Which builds the app updates to. */
+    val updateChannel: UpdateChannel = UpdateChannel.STABLE,
+    /** The debug channel is chosen but has no key yet, or the server refused it. */
+    val needsDebugKey: Boolean = false,
+    val debugKeyRefused: Boolean = false,
+    /** This build's version, to see which one is installed. */
+    val thisBuild: String = "",
 )
 
 /** The zoom choices for the G circle; road cars rarely pass 1 G. */
@@ -203,6 +212,9 @@ class ScreenActions(
     /** Asks Android to switch Bluetooth on, which the person confirms. */
     val enableBluetooth: () -> Unit = {},
     val setDriveMode: (Boolean) -> Unit = {},
+    val setUpdateChannel: (UpdateChannel) -> Unit = {},
+    /** Saves the debug key typed in settings and switches to the debug channel. */
+    val saveDebugKey: (String) -> Unit = {},
 )
 
 
@@ -1430,13 +1442,42 @@ private fun ColumnScope.SettingsPage(group: SettingsGroup, state: TelemetryUiSta
                 TripsSection(state.trips, settings.useMph, actions.shareTrip, actions.deleteTrip, actions.openTrip, withHeading = false)
             }
         }
-        SettingsGroup.TOOLS -> SettingsSection(hint = stringResource(R.string.tools_hint)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CompactButton(stringResource(R.string.tool_calibrate), actions.calibrate, Modifier.weight(1f))
-                CompactButton(stringResource(R.string.tool_reset_peaks), actions.resetPeaks, Modifier.weight(1f))
+        SettingsGroup.TOOLS -> {
+            SettingsSection(hint = stringResource(R.string.tools_hint)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CompactButton(stringResource(R.string.tool_calibrate), actions.calibrate, Modifier.weight(1f))
+                    CompactButton(stringResource(R.string.tool_reset_peaks), actions.resetPeaks, Modifier.weight(1f))
+                }
+            }
+            SettingsSection(R.string.section_updates, stringResource(R.string.update_channel_hint)) {
+                UpdateChannelSettings(settings, actions)
             }
         }
     }
+}
+
+/** Stable or the private debug build, and the debug key when the server needs one. */
+@Composable
+private fun UpdateChannelSettings(settings: ScreenSettings, actions: ScreenActions) {
+    ChoiceRow(
+        listOf(UpdateChannel.STABLE to stringResource(R.string.channel_stable), UpdateChannel.DEBUG to stringResource(R.string.channel_debug)),
+        settings.updateChannel,
+        actions.setUpdateChannel,
+    )
+    // Isolated left to right, or Arabic text shows "1.6.5-debug" as "debug-1.6.5".
+    if (settings.thisBuild.isNotEmpty()) Hint(stringResource(R.string.update_this_build, "\u2066${settings.thisBuild}\u2069"))
+    if (!settings.needsDebugKey) return
+    var key by rememberSaveable { mutableStateOf("") }
+    if (settings.debugKeyRefused) Hint(stringResource(R.string.debug_key_refused))
+    OutlinedTextField(
+        value = key,
+        onValueChange = { key = it.trim() },
+        label = { Text(stringResource(R.string.debug_key_label)) },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    CompactButton(stringResource(R.string.save), { if (key.isNotEmpty()) actions.saveDebugKey(key) }, Modifier.fillMaxWidth())
 }
 
 /** Links the car's own Bluetooth, or shows the one linked, so the car is recognised without OBD or Android Auto. */
