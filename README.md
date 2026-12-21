@@ -8,9 +8,9 @@
 
 <p>Your car's speed and G-force on your phone, with no extra hardware.</p>
 
-<img src="docs/readme/badge-ar-license.svg" alt="الترخيص: مجاني للأفراد"> <img src="docs/readme/badge-ar-lang.svg" alt="اللغة: العربية والإنجليزية"> <img src="docs/readme/badge-ar-auto.svg" alt="Android Auto: السرعة"> <img src="docs/readme/badge-ar-obd.svg" alt="OBD-II: ELM327"> <img src="docs/readme/badge-ar-kotlin.svg" alt="مبني على: Kotlin Compose"> <img src="docs/readme/badge-ar-platform.svg" alt="المنصة: أندرويد 8.0 فأحدث">
+<img src="docs/readme/badge-ar-license.svg" alt="الترخيص: مجاني للأفراد"> <img src="docs/readme/badge-ar-lang.svg" alt="اللغة: العربية والإنجليزية"> <img src="docs/readme/badge-ar-auto.svg" alt="Android Auto: السرعة"> <img src="docs/readme/badge-ar-obd.svg" alt="OBD-II: ELM327"> <img src="docs/readme/badge-ar-kotlin.svg" alt="مبني على: Kotlin Compose"> <img src="docs/readme/badge-ar-platform.svg" alt="المنصة: أندرويد 8.0 فأحدث"> <a href="https://github.com/alequab/Zakhm/releases/latest"><img src="docs/readme/badge-ar-release.svg" alt="الإصدار: 1.6.4"></a>
 
-![Android](https://img.shields.io/badge/Android-8.0%2B-3ddc84?style=flat-square) ![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7f52ff?style=flat-square) ![OBD-II](https://img.shields.io/badge/OBD--II-ELM327-5cb8ff?style=flat-square) ![Android Auto](https://img.shields.io/badge/Android%20Auto-speed-5cb8ff?style=flat-square) ![Arabic and English](https://img.shields.io/badge/Arabic%20%7C%20English-4cc38a?style=flat-square) [![Free for individuals](https://img.shields.io/badge/license-free%20for%20individuals-e36209?style=flat-square)](LICENSE)
+[![release](https://img.shields.io/github/v/release/alequab/Zakhm?label=release&color=2ea44f&style=flat-square)](https://github.com/alequab/Zakhm/releases/latest) ![Android](https://img.shields.io/badge/Android-8.0%2B-3ddc84?style=flat-square) ![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7f52ff?style=flat-square) ![OBD-II](https://img.shields.io/badge/OBD--II-ELM327-5cb8ff?style=flat-square) ![Android Auto](https://img.shields.io/badge/Android%20Auto-speed-5cb8ff?style=flat-square) ![Arabic and English](https://img.shields.io/badge/Arabic%20%7C%20English-4cc38a?style=flat-square) [![Free for individuals](https://img.shields.io/badge/license-free%20for%20individuals-e36209?style=flat-square)](LICENSE)
 
 <p dir="rtl"><a href="#العربية">العربية</a> · <a href="#المزايا">المزايا</a> · <a href="#البدء-السريع">البدء السريع</a> · <a href="#كيف-يعمل">كيف يعمل</a> · <a href="#السلامة-والخصوصية">السلامة والخصوصية</a></p>
 
@@ -114,7 +114,7 @@
 <div dir="ltr">
 
 ```mermaid
-flowchart LR
+flowchart RL
     A["GPS أو OBD-II أو Android Auto"] -- "السرعة" --> C["مرشح كالمان"]
     B["مقياس التسارع والجيروسكوب"] -- "الحركة" --> C
     C --> D["السرعة وقوة G"]
