@@ -20,12 +20,15 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 27
-        versionName = "1.6.5"
+        val debugBuild = providers.gradleProperty("zakhmDebugBuild").getOrElse("false") == "true"
+        versionName = "1.6.5" + if (debugBuild) "-debug" else ""
 
         val updateUrl = providers.gradleProperty("zakhmUpdateUrl").getOrElse("")
         buildConfigField("String", "UPDATE_URL", "\"$updateUrl\"")
-        buildConfigField("String", "UPDATE_CHANNEL", "\"STABLE\"")
-        buildConfigField("String", "DEBUG_KEY", "\"\"")
+        buildConfigField("boolean", "DEBUG_BUILD", debugBuild.toString())
+        buildConfigField("String", "UPDATE_CHANNEL", if (debugBuild) "\"DEBUG\"" else "\"STABLE\"")
+        val debugKey = if (debugBuild) providers.gradleProperty("zakhmDebugKey").getOrElse("") else ""
+        buildConfigField("String", "DEBUG_KEY", "\"$debugKey\"")
     }
 
     signingConfigs {

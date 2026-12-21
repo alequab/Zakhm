@@ -82,6 +82,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -1408,6 +1409,14 @@ private fun ColumnScope.SettingsPage(group: SettingsGroup, state: TelemetryUiSta
         SettingsGroup.G_FORCE -> {
             SettingsSection(R.string.section_g_style) {
                 ChoiceRow(GStyle.entries.map { it to stringResource(it.label) }, settings.gStyle, actions.setGStyle)
+            }
+            if (BuildConfig.DEBUG_BUILD && settings.gStyle == GStyle.WINDOW) {
+                val context = LocalContext.current
+                SettingsSection(hint = "Debug: fixed keeps the lit bars one width; they only move with the push.") {
+                    ChoiceRow(listOf(false to "Bars grow", true to "Bars fixed"), DebugOptions.fixedWindowBar) {
+                        DebugOptions.setFixedWindowBar(context, it)
+                    }
+                }
             }
             SettingsSection(R.string.section_g_view, stringResource(R.string.g_view_hint)) {
                 ChoiceRow(GView.entries.map { it to stringResource(it.label) }, settings.gView, actions.setGView)

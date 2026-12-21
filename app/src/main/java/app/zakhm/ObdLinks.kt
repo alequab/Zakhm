@@ -113,9 +113,11 @@ class BleObdLink(private val context: Context, private val device: BluetoothDevi
 
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            DebugLog.log("BLE", "connection state=$newState status=$status")
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 // Talks every 7.5 to 15 ms instead of Android's usual 30 to 50, which is most of each request's wait.
-                g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
+                val fast = g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
+                DebugLog.log("BLE", "high priority requested=$fast")
                 g.discoverServices()
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 fail()
@@ -123,8 +125,15 @@ class BleObdLink(private val context: Context, private val device: BluetoothDevi
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            DebugLog.log("BLE", "services status=$status found=${g.services.map { it.uuid }}")
             if (status != BluetoothGatt.GATT_SUCCESS) return fail()
-            val (write, notify) = findSerialCharacteristics(g) ?: return fail()
+            val found = findSerialCharacteristics(g)
+            if (found == null) {
+                DebugLog.log("BLE", "no service can both send and receive")
+                return fail()
+            }
+            val (write, notify) = found
+            DebugLog.log("BLE", "using write=${write.uuid} notify=${notify.uuid}")
             writer = write
             notifier = notify
             // Bigger packets carry a reply in one piece. The answer arrives in onMtuChanged.
@@ -132,7 +141,12 @@ class BleObdLink(private val context: Context, private val device: BluetoothDevi
         }
 
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
+            DebugLog.log("BLE", "packet size mtu=$mtu status=$status")
             notifier?.let { enableNotifications(g, it) }
+        }
+
+        override fun onPhyUpdate(g: BluetoothGatt, txPhy: Int, rxPhy: Int, status: Int) {
+            DebugLog.log("BLE", "radio mode tx=$txPhy rx=$rxPhy status=$status")
         }
 
         private fun enableNotifications(g: BluetoothGatt, notify: BluetoothGattCharacteristic) {
@@ -156,6 +170,7 @@ class BleObdLink(private val context: Context, private val device: BluetoothDevi
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+            DebugLog.log("BLE", "notifications enabled status=$status")
             if (status == BluetoothGatt.GATT_SUCCESS) ready.countDown() else fail()
         }
 
@@ -188,6 +203,7 @@ class BleObdLink(private val context: Context, private val device: BluetoothDevi
             gatt = opened
         }
         val finished = ready.await(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        if (!finished) DebugLog.log("BLE", "no answer from the adapter after $CONNECT_TIMEOUT_SECONDS s")
         if (!finished || failed) throw IOException("Could not set up the Bluetooth LE adapter")
     }
 

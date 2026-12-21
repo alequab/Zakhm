@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 
 /** Acts on the answer from Android's installer: ask for confirmation, or reopen the app once it's updated. */
 private fun handleInstallResult(context: Context, intent: Intent) {
+    DebugLog.init(context)
+    DebugLog.log("UPDATE", "installer status=${intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -99)} message=${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
     when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
         PackageInstaller.STATUS_PENDING_USER_ACTION -> confirmationScreen(intent)?.let {
             context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

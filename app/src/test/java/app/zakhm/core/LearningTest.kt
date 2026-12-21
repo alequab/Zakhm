@@ -149,7 +149,7 @@ class LearningTest {
         RunningStats(401.0, kotlin.math.ln(typical), 401.0 * kotlin.math.ln(spread).let { it * it })
 
     @Test
-    fun theRealHatchbackNumbersTellAStillStopFromRolling() {
+    fun realDriveNumbersTellAStillStopFromRolling() {
         // Learned on a real 15-minute drive: parked moments vary a lot, rolling ones don't.
         val model = StillnessModel(
             StillnessStats(

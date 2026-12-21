@@ -41,6 +41,37 @@ class ObdTest {
     }
 
     @Test
+    fun readsAModuleAndPutsTheAdapterBack() {
+        val adapter = FakeAdapter(
+            mapOf(
+                "220100" to listOf("01B\r0: 62 01 00 FF FF FF\r1: 00 01 02 03 04 05 06\r2: 07 08 09 0A 0B 0C 0D\r3: 0E 0F 10 11 12 13 14"),
+            ),
+        )
+        val bytes = ObdClient(adapter).readFromModule("7B3", "7BB", "220100")
+        assertEquals(0x62.toByte(), bytes[0])
+        assertEquals(27, bytes.size)
+        assertEquals(listOf("ATSH7B3", "ATCRA7BB", "ATFCSH7B3", "ATFCSD300000", "ATFCSM1", "220100", "ATFCSM0", "ATCRA", "ATSH7DF"), adapter.sent)
+    }
+
+    @Test
+    fun aModuleThatRefusesGivesNothing() {
+        assertEquals(0, ObdParser.parseModuleReply("7F 22 31").size)
+        assertEquals(0, ObdParser.parseModuleReply("NO DATA").size)
+        assertEquals(listOf(0x61, 0x01, 0x20), ObdParser.parseModuleReply("61 01 20\r").map { it.toInt() and 0xFF })
+    }
+
+    @Test
+    fun onlyReadRequestsCanBeSentToAModule() {
+        var refused = false
+        try {
+            ObdClient(FakeAdapter(emptyMap())).readFromModule("7B3", "7BB", "2E0100")
+        } catch (_: IllegalArgumentException) {
+            refused = true
+        }
+        assertTrue(refused)
+    }
+
+    @Test
     fun decodesBroadcastWheelSpeeds() {
         val adapter = FakeAdapter(emptyMap())
         adapter.streamed += listOf("SEARCHING...", wheelLine(50.0, 50.5, 49.75, 50.25), "BUFFER FULL")

@@ -16,10 +16,12 @@ import android.location.GnssStatus
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
@@ -28,6 +30,7 @@ import app.zakhm.core.CarIdentity
 import app.zakhm.core.CarProfile
 import app.zakhm.core.CarRegistry
 import app.zakhm.core.CarTheme
+import app.zakhm.core.DebugCapture
 import app.zakhm.core.DriveLog
 import app.zakhm.core.FixSource
 import app.zakhm.core.GpsTrust
@@ -126,17 +129,31 @@ class TelemetryController(private val context: Context) {
     private var tripPoints = 0
     private var trips = emptyList<SavedTrip>()
 
+    private val capture = DebugCapture()
+    private var lastGpsSpeed: Float? = null
+    private var lastObdKmh: Double? = null
+    private var lastTrace = 0L
+    private var lastPublish = 0L
+    private var worstPublishLag = 0L
+    private var loggedSummary = ""
+    private var lastPeriodicLog = 0L
+    private var accelSamples = 0
+    private var gpsFixes = 0
+
     private val sensorListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
             val v = event.values
             when (event.sensor.type) {
                 Sensor.TYPE_ACCELEROMETER -> {
+                    accelSamples++
                     engine.onAccel(event.timestamp / 1e9, Vec3(v[0].toDouble(), v[1].toDouble(), v[2].toDouble()))
+                    if (BuildConfig.DEBUG_BUILD) capture.accel(event.timestamp, v[0], v[1], v[2])
                     // Hundreds of readings a second, so only build the text when it's wanted.
                     if (recorder != null) record(DriveLog.accel(event.timestamp, v[0], v[1], v[2]))
                 }
                 Sensor.TYPE_GYROSCOPE -> {
                     engine.onGyro(event.timestamp / 1e9, Vec3(v[0].toDouble(), v[1].toDouble(), v[2].toDouble()))
+                    if (BuildConfig.DEBUG_BUILD) capture.gyro(event.timestamp, v[0], v[1], v[2])
                     if (recorder != null) record(DriveLog.gyro(event.timestamp, v[0], v[1], v[2]))
                 }
             }
@@ -148,6 +165,9 @@ class TelemetryController(private val context: Context) {
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             // GPS keeps running behind a car source, ready to take over if it goes quiet.
+            gpsFixes++
+            // Kept even behind a car source, so GPS and the car's speed can be compared afterwards.
+            lastGpsSpeed = if (location.hasSpeed()) location.speed else null
             val speed = if (location.hasSpeed()) location.speed else null
             val speedAccuracy = if (location.hasSpeedAccuracy()) location.speedAccuracyMetersPerSecond else null
             val horizontalAccuracy = if (location.hasAccuracy()) location.accuracy else null
@@ -161,7 +181,10 @@ class TelemetryController(private val context: Context) {
                     source = FixSource.GPS,
                 ),
             )
-            record(DriveLog.gps(location.elapsedRealtimeNanos, speed, speedAccuracy, horizontalAccuracy))
+            if (BuildConfig.DEBUG_BUILD) logGpsReading(location)
+            val line = DriveLog.gps(location.elapsedRealtimeNanos, speed, speedAccuracy, horizontalAccuracy)
+            if (BuildConfig.DEBUG_BUILD) capture.fix(line)
+            record(line)
             recordPosition(location)
         }
 
@@ -180,8 +203,47 @@ class TelemetryController(private val context: Context) {
 
     private val gnssCallback = object : GnssStatus.Callback() {
         override fun onSatelliteStatusChanged(status: GnssStatus) {
-            satellitesUsed = (0 until status.satelliteCount).count { status.usedInFix(it) }
+            val used = (0 until status.satelliteCount).filter { status.usedInFix(it) }
+            satellitesUsed = used.size
+            satellitesInView = status.satelliteCount
+            // Signal strength (dB-Hz) of the satellites in use: weak signals make GPS speed noisier.
+            val strengths = used.map { status.getCn0DbHz(it) }.sortedDescending()
+            signalMean = strengths.takeIf { it.isNotEmpty() }?.average()
+            signalTop4 = strengths.take(4).takeIf { it.isNotEmpty() }?.average()
+            constellations = used.map { status.getConstellationType(it) }.distinct().size
+            dualBand = used.any { status.hasCarrierFrequencyHz(it) && status.getCarrierFrequencyHz(it) < L5_BELOW_HZ }
         }
+    }
+
+    private var satellitesInView: Int? = null
+    private var signalMean: Double? = null
+    private var signalTop4: Double? = null
+    private var constellations: Int? = null
+    private var dualBand = false
+    private var obdRequests = 0
+    private var obdStreamed = 0
+    private var obdRoundTripTotal = 0L
+    private var obdRoundTripWorst = 0L
+    private var obdReplyCountHint: Boolean? = null
+    private var obdWheels: DoubleArray? = null
+
+    /**
+     * One line per GPS reading, next to the car's speed at the same moment when OBD is
+     * connected. Over many drives these show where and when GPS goes wrong.
+     */
+    private fun logGpsReading(location: Location) {
+        val check = engine.lastGpsCheck ?: return
+        fun kmh(v: Double?) = v?.let { "%.1f".format(Locale.US, it * 3.6) } ?: "-"
+        val error = check.carSpeed?.let { kmh(check.gpsSpeed - it) } ?: "-"
+        DebugLog.log(
+            "G",
+            "gps=${kmh(check.gpsSpeed)} car=${kmh(check.carSpeed)} err=$error est=${kmh(check.estimate)} " +
+                "spdAcc=${kmh(check.gpsAccuracy)} hAcc=${location.takeIf { it.hasAccuracy() }?.accuracy?.let { "%.0f".format(Locale.US, it) } ?: "-"} " +
+                "lag=${check.gpsLag?.let { "%.2f".format(Locale.US, it) } ?: "-"} " +
+                "sat=${satellitesUsed ?: "-"}/${satellitesInView ?: "-"} cn0=${signalMean?.let { "%.0f".format(Locale.US, it) } ?: "-"}" +
+                "/${signalTop4?.let { "%.0f".format(Locale.US, it) } ?: "-"} gnss=${constellations ?: "-"} l5=${if (dualBand) 1 else 0} " +
+                "still=${engine.lastStillness.name.take(1)} hand=${if (engine.snapshot().phoneInHand) 1 else 0}",
+        )
     }
 
     private val publisher = object : Runnable {
@@ -203,6 +265,7 @@ class TelemetryController(private val context: Context) {
     fun start() = handler.post {
         if (running) return@post
         running = true
+        DebugLog.log("APP", "started, accelerometer=${sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null} gyroscope=${sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null}")
         sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let {
             sensorManager.registerListener(sensorListener, it, SENSOR_PERIOD_US, handler)
         }
@@ -235,6 +298,9 @@ class TelemetryController(private val context: Context) {
     fun stop() = handler.post {
         if (!running) return@post
         running = false
+        DebugLog.log("APP", "stopped")
+        lastPublish = 0
+        DebugLog.sendNow()
         sensorManager.unregisterListener(sensorListener)
         locationManager.removeUpdates(locationListener)
         locationManager.unregisterGnssStatusCallback(gnssCallback)
@@ -280,9 +346,11 @@ class TelemetryController(private val context: Context) {
     fun toggleObdConnection() = handler.post {
         if (obdDisconnected) {
             obdDisconnected = false
+            DebugLog.log("OBD", "user connected")
             if (running) startObdIfSelected()
         } else {
             obdDisconnected = true
+            DebugLog.log("OBD", "user disconnected")
             stopObd()
             obdState = ObdState.DISCONNECTED
         }
@@ -290,6 +358,7 @@ class TelemetryController(private val context: Context) {
     }
 
     private var obdDisconnected = false
+    private var loggedCalibrationLosses = 0
 
     fun selectCar(id: String) = handler.post {
         captureActiveCar()
@@ -417,10 +486,12 @@ class TelemetryController(private val context: Context) {
         captureActiveCar()
         val before = cars.active
         if (cars.selectKnown(identity) != null) {
+            DebugLog.log("CAR", "known car ${identity.key}, now using ${cars.active.name}")
             unknownCar = null
             finishIdentifying(before, viaObd, R.string.car_notice_recognized)
             return
         }
+        DebugLog.log("CAR", "unknown car ${identity.key}, asking=${identity.key !in skippedCars}")
         if (identity.key !in skippedCars) {
             unknownCar = identity
             unknownCarViaObd = viaObd
@@ -431,6 +502,7 @@ class TelemetryController(private val context: Context) {
     /** Saves the car that's waiting to the car in use. */
     fun saveUnknownCarToCurrent() = handler.post {
         val identity = unknownCar ?: return@post
+        DebugLog.log("CAR", "user saved ${identity.key} to ${cars.active.name}")
         captureActiveCar()
         val before = cars.active
         unknownCar = null
@@ -441,6 +513,7 @@ class TelemetryController(private val context: Context) {
     /** Saves the car that's waiting as a new car and switches to it. */
     fun saveUnknownCarAsNew() = handler.post {
         val identity = unknownCar ?: return@post
+        DebugLog.log("CAR", "user saved ${identity.key} as a new car")
         captureActiveCar()
         val before = cars.active
         unknownCar = null
@@ -449,7 +522,10 @@ class TelemetryController(private val context: Context) {
     }
 
     fun skipUnknownCar() = handler.post {
-        unknownCar?.let { skippedCars += it.key }
+        unknownCar?.let {
+            DebugLog.log("CAR", "user skipped ${it.key}")
+            skippedCars += it.key
+        }
         unknownCar = null
         publish()
     }
@@ -575,6 +651,7 @@ class TelemetryController(private val context: Context) {
             },
             onLinked = { address -> current { linkedObd = address } },
             retryDelayMs = if (probing) { _ -> OBD_PROBE_RETRY_MS } else ::obdRetryDelayMs,
+            onModuleReply = { probe, bytes, nanos -> current { logModuleReply(probe, bytes, nanos) } },
         ).also { it.start() }
     }
 
@@ -596,6 +673,7 @@ class TelemetryController(private val context: Context) {
             if (probing) stopObd()
             return
         }
+        DebugLog.log("CAR", "another saved car answered over adapter $linkedObd, switching (probing=$probing)")
         captureActiveCar()
         val before = cars.active
         cars.selectKnown(identity)
@@ -609,7 +687,34 @@ class TelemetryController(private val context: Context) {
         obdState = ObdState.IDLE
     }
 
+    /**
+     * One line per module reply, next to the car's speed and what the app shows, so the
+     * byte that follows the dashboard's speed can be found by comparing with what it showed.
+     */
+    private fun logModuleReply(probe: String, bytes: ByteArray, nanos: Long) {
+        fun kmh(v: Double?) = v?.let { "%.1f".format(Locale.US, it) } ?: "-"
+        DebugLog.log(
+            "DASH",
+            "probe=$probe obd=${kmh(lastObdKmh)} shown=${kmh(engine.snapshot().speedMps?.times(3.6))} " +
+                "gps=${kmh(lastGpsSpeed?.toDouble()?.times(3.6))} n=${bytes.size} raw=" +
+                bytes.joinToString("") { "%02X".format(it.toInt() and 0xFF) },
+        )
+    }
+
     private fun onObdSpeed(kmh: Double, nanos: Long, reading: ObdReading) {
+        lastObdKmh = kmh
+        when (reading.kind) {
+            ObdReading.Kind.REQUEST -> {
+                obdRequests++
+                obdRoundTripTotal += reading.roundTripMs
+                obdRoundTripWorst = maxOf(obdRoundTripWorst, reading.roundTripMs)
+                obdReplyCountHint = reading.replyCountHint
+            }
+            ObdReading.Kind.STREAM -> {
+                obdStreamed++
+                obdWheels = reading.wheels
+            }
+        }
         // Wheel speeds are far finer than the request's whole km/h.
         val sigma = if (reading.kind == ObdReading.Kind.STREAM) OBD_STREAM_SIGMA else OBD_SPEED_SIGMA
         useCarSpeed(SpeedInput.OBD, (kmh / 3.6).toFloat(), sigma, nanos)
@@ -622,13 +727,122 @@ class TelemetryController(private val context: Context) {
     private fun useCarSpeed(source: SpeedInput, metersPerSecond: Float, sigma: Float, nanos: Long) {
         if (!router.onCarFix(source, nanos / 1e9)) return
         engine.onSpeedFix(SpeedFix(nanos / 1e9, metersPerSecond.toDouble(), sigma.toDouble(), null, FixSource.CAR))
-        record(DriveLog.car(nanos, metersPerSecond, sigma))
+        val line = DriveLog.car(nanos, metersPerSecond, sigma)
+        if (BuildConfig.DEBUG_BUILD) capture.fix(line)
+        record(line)
+    }
+
+    /** Records what the app is doing whenever it changes, plus a regular reading. Never a position. */
+    private fun logState(state: TelemetryUiState) {
+        val s = state.snapshot
+        val summary = "source=${state.selectedInput} active=${state.activeInput} obd=${state.obdState} " +
+            "speedStatus=${s.speedSource} calibration=${s.calibration} stopped=${s.stopped} " +
+            "gpsOn=${state.gpsEnabled} car=${cars.active.name} recording=${state.recording}"
+        if (summary != loggedSummary) {
+            loggedSummary = summary
+            DebugLog.log("STATE", summary)
+        }
+        if (engine.calibrationLosses != loggedCalibrationLosses) {
+            loggedCalibrationLosses = engine.calibrationLosses
+            DebugLog.log("CAL", "lost: ${engine.lastCalibrationLoss}")
+        }
+        val now = SystemClock.elapsedRealtime()
+        capture.check(s, now)?.let { DebugLog.logBlock(it) }
+        logTrace(state, now)
+        if (now - lastPeriodicLog < PERIODIC_LOG_MS) return
+        val seconds = (now - lastPeriodicLog) / 1000.0
+        DebugLog.log(
+            "READ",
+            "speed=${s.speedMps} sigma=${s.speedSigmaMps} learning=${s.learningProgress} " +
+                "g=${s.totalG} long=${s.longitudinalG} lat=${s.lateralG} peaks=${s.peaks} " +
+                "accelRate=${(accelSamples / seconds).toInt()}/s gpsFixes=$gpsFixes satellites=$satellitesUsed " +
+                "gpsAccuracy=${s.gpsHorizontalAccuracyM}",
+        )
+        DebugLog.log(
+            "OBDRATE",
+            "requests=$obdRequests (%.1f/s) streamed=$obdStreamed (%.1f/s) roundTripAvgMs=%s worstMs=$obdRoundTripWorst replyCountHint=$obdReplyCountHint wheels=%s".format(
+                Locale.US,
+                obdRequests / seconds,
+                obdStreamed / seconds,
+                if (obdRequests > 0) (obdRoundTripTotal / obdRequests).toString() else "-",
+                obdWheels?.joinToString("/") { "%.1f".format(Locale.US, it) } ?: "-",
+            ),
+        )
+        DebugLog.log("LEARN", engine.learningSummary())
+        logPerformance()
+        lastPeriodicLog = now
+        accelSamples = 0
+        gpsFixes = 0
+        obdRequests = 0
+        obdStreamed = 0
+        obdRoundTripTotal = 0
+        obdRoundTripWorst = 0
+    }
+
+    /** A compact reading every second while moving, for following a whole drive afterwards. */
+    private fun logTrace(state: TelemetryUiState, now: Long) {
+        val s = state.snapshot
+        val moving = (s.speedMps ?: 0.0) > TRACE_MOVING_MPS
+        if (now - lastTrace < if (moving) TRACE_MOVING_MS else TRACE_PARKED_MS) return
+        lastTrace = now
+        DebugLog.log(
+            "T",
+            String.format(
+                Locale.US,
+                "v=%s gps=%s acc=%s obd=%s sig=%s g=%s lo=%s la=%s src=%s act=%s cal=%s stop=%d hand=%d sat=%s",
+                // "-" means no speed yet, so it can't be mistaken for a real reading.
+                s.speedMps?.let { "%.1f".format(Locale.US, it * 3.6) } ?: "-",
+                lastGpsSpeed?.let { "%.1f".format(Locale.US, it * 3.6f) } ?: "-",
+                // How sure GPS is of its speed, to tell a wrong GPS from a wrong estimate.
+                s.gpsSpeedAccuracyMps?.let { "%.1f".format(Locale.US, it * 3.6) } ?: "-",
+                lastObdKmh?.let { "%.1f".format(Locale.US, it) } ?: "-",
+                s.speedSigmaMps?.let { "%.2f".format(Locale.US, it) } ?: "-",
+                s.totalG?.let { "%.3f".format(Locale.US, it) } ?: "-",
+                s.longitudinalG?.let { "%.3f".format(Locale.US, it) } ?: "-",
+                s.lateralG?.let { "%.3f".format(Locale.US, it) } ?: "-",
+                s.speedSource.name.take(4),
+                state.activeInput.name.take(3),
+                s.calibration.name.take(1),
+                if (s.stopped) 1 else 0,
+                if (s.phoneInHand) 1 else 0,
+                satellitesUsed?.toString() ?: "-",
+            ),
+        )
+    }
+
+    /** Whether the app is keeping up, and how the phone is coping, since a hot phone in a car slows down. */
+    private fun logPerformance() {
+        val runtime = Runtime.getRuntime()
+        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            context.getSystemService(PowerManager::class.java).currentThermalStatus
+        } else {
+            -1
+        }
+        DebugLog.log(
+            "PERF",
+            "heapMb=${(runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024)} " +
+                "worstPublishLagMs=$worstPublishLag " +
+                "frames=${DebugLog.frames} slow=${DebugLog.slowFrames} verySlow=${DebugLog.verySlowFrames} " +
+                "battery=${battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)} " +
+                "batteryTenthsC=${battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1)} " +
+                "plugged=${battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)} thermal=$thermal",
+        )
+        worstPublishLag = 0
+        DebugLog.frames = 0
+        DebugLog.slowFrames = 0
+        DebugLog.verySlowFrames = 0
     }
 
     private fun publish() {
+        val startedAt = SystemClock.elapsedRealtime()
+        if (running && lastPublish != 0L) {
+            worstPublishLag = maxOf(worstPublishLag, startedAt - lastPublish - PUBLISH_INTERVAL_MS)
+        }
+        lastPublish = startedAt
         val snapshot = engine.snapshot()
         if (tripWriter != null) tripRecorder.onG(snapshot.longitudinalG, snapshot.lateralG)
-        _state.value = TelemetryUiState(
+        val current = TelemetryUiState(
             snapshot = snapshot,
             selectedInput = router.selected,
             activeInput = router.active(SystemClock.elapsedRealtimeNanos() / 1e9),
@@ -646,6 +860,8 @@ class TelemetryController(private val context: Context) {
             recordingError = recordingError,
             trips = trips,
         )
+        _state.value = current
+        if (BuildConfig.DEBUG_BUILD) logState(current)
     }
 
     private fun startRecordingNow() {
@@ -780,11 +996,17 @@ class TelemetryController(private val context: Context) {
         const val KEY_TRUST_ERRORS = "error_squares"
         const val KEY_TRUST_REPORTED = "reported_squares"
         const val KEY_TRUST_SAMPLES = "samples"
+        const val PERIODIC_LOG_MS = 30_000L
+        const val TRACE_MOVING_MS = 1_000L
+        const val TRACE_PARKED_MS = 10_000L
+        const val TRACE_MOVING_MPS = 0.5
 
         /** OBD reports whole km/h, and wheel speed carries some error of its own. */
         const val OBD_SPEED_SIGMA = 0.3f
         const val OBD_STREAM_SIGMA = 0.15f
 
+        /** L5/E5a satellites send below this; L1 is about 1575 MHz. */
+        const val L5_BELOW_HZ = 1.3e9
         const val ANDROID_AUTO_SPEED_SIGMA = 0.2f
     }
 }

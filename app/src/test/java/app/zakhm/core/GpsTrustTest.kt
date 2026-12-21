@@ -19,7 +19,7 @@ class GpsTrustTest {
         assertEquals(0.5, trust.sigma(0.9), 1e-9)
     }
 
-    /** The owner's phone: within 0.37 m/s of the car, while claiming about 2.2. */
+    /** A tested phone: within 0.37 m/s of the car, while claiming about 2.2. */
     @Test
     fun learnsHowModestThePhoneIs() {
         val trust = GpsTrust()

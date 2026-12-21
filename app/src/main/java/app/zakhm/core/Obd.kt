@@ -50,6 +50,25 @@ object ObdParser {
         return if (valid.length >= VIN_LENGTH) valid.substring(0, VIN_LENGTH) else null
     }
 
+    /**
+     * The bytes of a module's reply: one line (`62 01 00 ...`) or a length line then
+     * numbered frames (`0: 62 01 00 ...`). Empty when it refused (`7F ...`) or said nothing useful.
+     */
+    fun parseModuleReply(response: String): ByteArray {
+        val bytes = mutableListOf<Byte>()
+        for (rawLine in response.uppercase().split('\r', '\n')) {
+            val line = rawLine.filterNot { it.isWhitespace() }
+            if (line.isEmpty()) continue
+            val data = if (':' in line) line.substringAfter(':') else line
+            // The length line before numbered frames is a lone 3-digit number.
+            if (':' !in line && line.length == 3 && response.contains(':')) continue
+            if (data.isEmpty() || data.length % 2 != 0 || !data.all { it in HEX_DIGITS }) continue
+            data.chunked(2).forEach { bytes += it.toInt(16).toByte() }
+        }
+        if (bytes.isEmpty() || bytes[0] == 0x7F.toByte()) return ByteArray(0)
+        return bytes.toByteArray()
+    }
+
     private const val VIN_REPLY = "4902"
     private const val VIN_LENGTH = 17
     private const val HEX_DIGITS = "0123456789ABCDEF"
@@ -231,6 +250,33 @@ class ObdClient(private val transport: ObdTransport) {
         return CanFrame(id, data)
     }
 
+    /**
+     * Asks one module directly for a value, read-only (services 21 and 22 only).
+     * Returns the reply's bytes, an empty array when the module refused or didn't
+     * answer, and leaves the adapter set back up for the standard speed request.
+     */
+    fun readFromModule(header: String, replyFrom: String, request: String): ByteArray {
+        require(request.startsWith("21") || request.startsWith("22")) { "read-only requests only" }
+        lastModuleReply = ""
+        try {
+            // Long replies come in several frames; the adapter must tell the module to keep sending.
+            for (command in listOf("ATSH$header", "ATCRA$replyFrom", "ATFCSH$header", "ATFCSD300000", "ATFCSM1")) {
+                if (ask(command).contains('?')) return ByteArray(0)
+            }
+            val reply = ask(request)
+            lastModuleReply = reply
+            return ObdParser.parseModuleReply(reply)
+        } finally {
+            ask("ATFCSM0")
+            ask("ATCRA")
+            ask("ATSH7DF")
+        }
+    }
+
+    /** The text of the last module reply, for the log when it couldn't be used. */
+    var lastModuleReply = ""
+        private set
+
     private fun ask(command: String): String {
         transport.send(command)
         return transport.readResponse() ?: throw java.io.IOException("Adapter stopped answering")
@@ -251,7 +297,7 @@ class ObdClient(private val transport: ObdTransport) {
         val INIT_COMMANDS = listOf("ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATSP0")
         /**
          * Adaptive timing: waits about as long as this car usually takes to answer. The
-         * aggressive setting (ATAT2) cut a Hatchback off mid-reply, giving NO DATA every other request.
+         * aggressive setting (ATAT2) cut one car off mid-reply, giving NO DATA every other request.
          */
         val OPTIONAL_COMMANDS = listOf("ATAT1")
         const val PROTOCOL_SEARCH_REQUEST = "0100"

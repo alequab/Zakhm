@@ -260,12 +260,14 @@ internal fun GWindow(s: TelemetrySnapshot, view: GView, range: Double, waiting: 
                         }
                         val dx = kotlin.math.round(kotlin.math.cos(axis)).toFloat()
                         val dy = kotlin.math.round(kotlin.math.sin(axis)).toFloat()
-                        // Toward a side, a block cut straight across, wider as the push grows:
+                        // Toward a side, a block cut straight across, wider as the push grows
+                            // (or, with the debug build's fixed bar, always the same):
                         // the same cut through every band, so together they read as one block of stripes.
                         val sideways = dx != 0f
                         val minHalf = if (sideways) SIDE_MIN_HALF else TOP_MIN_HALF
                         val maxHalf = if (sideways) SIDE_MAX_HALF else TOP_MAX_HALF
-                        val half = minHalf + (maxHalf - minHalf) * strength
+                        val fixedHalf = if (sideways) SIDE_FIXED_HALF else TOP_FIXED_HALF
+                        val half = if (DebugOptions.fixedWindowBar) fixedHalf else minHalf + (maxHalf - minHalf) * strength
                         val side = if (sideways) {
                             val x = center.x + dx * size.width
                             androidx.compose.ui.geometry.Rect(minOf(center.x, x), center.y - half * size.height / 2, maxOf(center.x, x), center.y + half * size.height / 2)
@@ -344,6 +346,10 @@ private const val SIDE_MIN_HALF = 0.22f
 private const val SIDE_MAX_HALF = 0.36f
 private const val TOP_MIN_HALF = 0.25f
 private const val TOP_MAX_HALF = 0.55f
+
+/** The one width the debug build's fixed bar keeps, in the same terms. */
+private const val SIDE_FIXED_HALF = 0.3f
+private const val TOP_FIXED_HALF = 0.4f
 
 /** The display's colours: the bands light cyan, then white, then red. */
 private val WINDOW_CYAN = Color(0xFF35CCF2)

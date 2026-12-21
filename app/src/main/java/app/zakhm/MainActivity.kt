@@ -23,6 +23,7 @@ import android.os.Handler
 import android.os.LocaleList
 import android.os.Looper
 import android.provider.Settings
+import android.view.FrameMetrics
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -57,7 +58,7 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 
 class TelemetryViewModel(application: Application) : AndroidViewModel(application) {
-    val controller = TelemetryController(application)
+    val controller = TelemetryController(application.also { DebugLog.init(it) })
 
     private val _update = MutableStateFlow<UpdateState>(UpdateState.None)
     val update: StateFlow<UpdateState> = _update
@@ -92,12 +93,15 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
     fun checkForUpdate() {
         if (_update.value != UpdateState.None) return
         viewModelScope.launch(Dispatchers.IO) {
+            DebugLog.log("UPDATE", "checking")
             val found = try {
                 Updater.check(getApplication())
             } catch (_: Updater.KeyRefused) {
+                DebugLog.log("UPDATE", "check refused: debug key")
                 _debugKeyRefused.value = true
                 null
-            } catch (_: IOException) {
+            } catch (e: IOException) {
+                DebugLog.log("UPDATE", "check failed: ${e.message}")
                 null
             } catch (e: CancellationException) {
                 throw e
@@ -105,6 +109,7 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
                 // Android's network code can throw others too, and an update check must not end the app.
                 null
             }
+            DebugLog.log("UPDATE", "found=${found?.versionName}")
             if (found != null && _update.value == UpdateState.None) _update.value = UpdateState.Available(found)
         }
     }
@@ -125,9 +130,11 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
                 val apk = Updater.download(context, found) { percent ->
                     _update.value = UpdateState.Downloading(found, percent)
                 }
+                DebugLog.log("UPDATE", "downloaded ${apk.length()} bytes, installing")
                 _update.value = UpdateState.Installing(found)
                 Updater.install(context, apk)
-            } catch (_: IOException) {
+            } catch (e: IOException) {
+                DebugLog.log("UPDATE", "failed: ${e.message}")
                 _update.value = UpdateState.Failed(found)
             } catch (_: RuntimeException) {
                 // Android's installer can refuse a session this way.
@@ -192,6 +199,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (BuildConfig.DEBUG_BUILD) window.addOnFrameMetricsAvailableListener(
+            { _, metrics, _ ->
+                val ms = metrics.getMetric(FrameMetrics.TOTAL_DURATION) / 1_000_000
+                DebugLog.frames++
+                if (ms > 32) DebugLog.slowFrames++
+                if (ms > 100) DebugLog.verySlowFrames++
+            },
+            mainHandler,
+        )
 
         useMph = preferences.getBoolean(KEY_MPH, false)
         rotation = RotationMode.entries.firstOrNull { it.name == preferences.getString(KEY_ROTATION, null) }
@@ -200,6 +216,7 @@ class MainActivity : ComponentActivity() {
         gView = GView.entries.firstOrNull { it.name == preferences.getString(KEY_G_VIEW, null) } ?: GView.CAR
         gRange = preferences.getFloat(KEY_G_RANGE, DEFAULT_G_RANGE.toFloat()).toDouble().takeIf { it in G_RANGES } ?: DEFAULT_G_RANGE
         gStyle = GStyle.entries.firstOrNull { it.name == preferences.getString(KEY_G_STYLE, null) } ?: GStyle.CIRCLE
+        if (BuildConfig.DEBUG_BUILD) DebugOptions.load(this)
         driveMode = preferences.getBoolean(KEY_DRIVE_MODE, false)
         updateChannel = Updater.channel(this)
         hasDebugKey = Updater.hasDebugKey(this)
@@ -467,6 +484,7 @@ class MainActivity : ComponentActivity() {
     private fun applyRotation() {
         // The sensor variants still allow either way up, to suit how the phone is mounted.
         requestedOrientation = screenOrientation(rotation, heldInHand)
+        DebugLog.log("ROTATE", "mode=$rotation held=$heldInHand orientation=$requestedOrientation")
     }
 
     /** Null below Android 13, which has no per-app language; the app then follows the phone. */

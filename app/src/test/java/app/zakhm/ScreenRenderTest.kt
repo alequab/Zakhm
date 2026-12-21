@@ -116,10 +116,10 @@ class ScreenRenderTest {
         compose.waitForIdle()
     }
 
-    /** The owner's phone, a 1080 x 2400 phone: 1080 x 2400 pixels at 400 dpi. */
+    /** A common phone size: 1080 x 2400 pixels at 400 dpi. */
     @Test
     @Config(qualifiers = "w432dp-h960dp-port-xxhdpi")
-    fun ownersPhone() {
+    fun phone1080x2400() {
         show(state())
         save("portrait-1080x2400")
     }
@@ -164,10 +164,10 @@ class ScreenRenderTest {
         compose.onNodeWithText("KM/H").assertExists()
     }
 
-    /** The owner's settings: felt by driver, ring at 1.5 G. */
+    /** Felt by driver, ring at 1.5 G. */
     @Test
     @Config(qualifiers = "w432dp-h960dp-port-xxhdpi")
-    fun ownersPhoneDriverView() {
+    fun phone1080x2400DriverView() {
         show(state(), settings.copy(gView = GView.DRIVER, gRange = 1.5))
         save("portrait-1080x2400-driver-1.5")
     }

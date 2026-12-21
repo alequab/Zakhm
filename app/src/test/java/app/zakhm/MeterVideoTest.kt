@@ -29,7 +29,7 @@ import kotlin.math.hypot
 
 /**
  * Plays the pushes of a real F1 onboard video through each G-force style, full screen in landscape at the
- * owner's phone size, and saves it as an animated GIF in `build/screens` to watch.
+ * size of a 1080 x 2400 phone, and saves it as an animated GIF in `build/screens` to watch.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -41,7 +41,7 @@ class MeterVideoTest {
     /**
      * The pushes seen in a real F1 onboard video, second by second, scaled from its 5 G to a
      * road car's 1 G: hard braking, left and right turns, a braking turn into each front
-     * corner, and quiet moments. Shown felt by the driver, as in the video (and the owner's
+     * corner, and quiet moments. Shown felt by the driver, as in the video (and a common
      * setting): braking lights the top. (seconds, longitudinal G with + speeding up, and the
      * side that lights with + right)
      */
@@ -131,6 +131,34 @@ class MeterVideoTest {
             }
             }
             writeGif(frames, File("build/screens/meter-${s.name.lowercase()}.gif"))
+        }
+        // The debug build's fixed bar, to compare with the growing one.
+        style = GStyle.WINDOW
+        DebugOptions.fixedWindowBar = true
+        try {
+            // Each frame goes straight into the file, so a long recording needn't fit in memory.
+            val frames = sequence {
+            var t = 0.0
+            while (t < SECONDS) {
+                val (long, lat) = drive(t)
+                snapshot = TelemetrySnapshot(
+                    speedMps = 20.0,
+                    speedSource = SpeedSource.LIVE,
+                    calibration = CalibrationState.READY,
+                    learningProgress = 1.0,
+                    longitudinalG = long,
+                    lateralG = -lat,
+                    totalG = hypot(long, lat),
+                    peaks = Peaks(accel = 0.35, brake = 0.85, left = 0.55, right = 0.95),
+                )
+                compose.mainClock.advanceTimeBy(1000L / FPS)
+                yield(capture())
+                t += 1.0 / FPS
+            }
+            }
+            writeGif(frames, File("build/screens/meter-window-fixed.gif"))
+        } finally {
+            DebugOptions.fixedWindowBar = false
         }
     }
 

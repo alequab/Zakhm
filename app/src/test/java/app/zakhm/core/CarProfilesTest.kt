@@ -135,7 +135,7 @@ class CarProfilesTest {
     @Test
     fun onlyVinIdentitiesHaveAVin() {
         assertEquals(vin, CarIdentity.fromVin(vin).vin)
-        assertNull(CarIdentity.fromModel("Kia", "Hatchback", 2017).vin)
+        assertNull(CarIdentity.fromModel("Toyota", "Corolla", 2020).vin)
         assertNull(CarIdentity.vinOf(null))
     }
 
@@ -171,7 +171,7 @@ class CarProfilesTest {
         assertEquals("b", cars.selectByBluetooth("aa:bb:cc:dd:ee:ff")?.id)
         assertEquals("b", cars.active.id)
         assertNull(cars.selectByBluetooth("00:00:00:00:00:00"))
-        // A device belongs to one car: linking it to the Hatchback takes it from the SUV.
+        // A device belongs to one car: linking it to the hatchback takes it from the SUV.
         cars.select("a")
         cars.linkBluetooth("AA:BB:CC:DD:EE:FF", "SUV stereo")
         assertNull(cars.cars.first { it.id == "b" }.bluetoothAddress)
