@@ -60,7 +60,6 @@ class TripTest {
 
     @Test
     fun aNewDriveDoesNotStartWithThePreviousDrivesPush() {
-        // A hard stop just before ending a drive, with no place after it, showed up at the next drive's start.
         val recorder = TripRecorder()
         recorder.onG(-0.7, 0.3)
         recorder.reset()

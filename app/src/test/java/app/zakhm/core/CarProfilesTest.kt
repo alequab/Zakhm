@@ -189,7 +189,6 @@ class CarProfilesTest {
 
     @Test
     fun oneUnreadableCarDoesNotLoseTheOthers() {
-        // One broken car used to make the whole file unreadable, and the next save wrote over every car.
         val saved = CarProfileJson.decode("""{"activeId":"b","cars":[{"id":"a"},{"id":"b","name":"Kept","input":"OBD"}]}""")!!
         assertEquals(listOf("b"), saved.cars.map { it.id })
         assertEquals(SpeedInput.OBD, saved.cars.single().input)
@@ -205,7 +204,6 @@ class CarProfilesTest {
 
     @Test
     fun aNameTheAppSuggestsKeepsToTheNameBoxLimit() {
-        // Android Auto's model name skipped the 40 characters the name box allows.
         val long = "Mercedes-Benz GLE 450 4MATIC Coupé AMG Line Night Edition 2024"
         val cars = registry()
         val car = cars.saveAsNew(CarIdentity("model:x", long))
@@ -215,7 +213,6 @@ class CarProfilesTest {
 
     @Test
     fun aThemeChangeGoesToTheCarItWasMadeFor() {
-        // The theme editor's last change could land after the app switched cars by itself.
         val cars = registry(listOf(CarProfile("a", "A"), CarProfile("b", "B")), active = "a")
         cars.select("b")
         cars.update("a") { it.copy(theme = ThemePreset.entries.last().theme) }

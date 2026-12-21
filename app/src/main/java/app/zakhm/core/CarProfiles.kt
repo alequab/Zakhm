@@ -94,7 +94,6 @@ class CarRegistry(
 
     fun updateActive(change: (CarProfile) -> CarProfile) = update(activeCarId, change)
 
-    /** Changes the car with [id]. Does nothing if it was deleted meanwhile. */
     fun update(id: String, change: (CarProfile) -> CarProfile) {
         val i = saved.indexOfFirst { it.id == id }
         if (i >= 0) saved[i] = change(saved[i]).copy(id = id)
@@ -152,7 +151,6 @@ class CarRegistry(
     companion object {
         const val DEFAULT_NAME = "My car"
 
-        /** The name box takes this many characters, and a name the app suggests is cut to the same. */
         const val MAX_NAME_LENGTH = 40
     }
 }
@@ -177,8 +175,6 @@ object CarProfileJson {
         val root = JSONObject(text)
         val array = root.getJSONArray("cars")
         Saved(
-            // One car that can't be read is skipped, not taken as a reason to drop all the others:
-            // the next save would write over them.
             cars = (0 until array.length()).mapNotNull { i ->
                 try {
                     decodeCar(array.getJSONObject(i))
@@ -253,7 +249,6 @@ object CarProfileJson {
         id = json.getString("id"),
         name = json.getString("name"),
         identityKey = json.optString("identityKey").ifEmpty { null },
-        // A source this version doesn't know (saved by a newer one) falls back to the phone's GPS.
         input = SpeedInput.entries.firstOrNull { it.name == json.optString("input") } ?: SpeedInput.PHONE,
         obdAddress = json.optString("obdAddress").ifEmpty { null },
         bluetoothAddress = json.optString("bluetoothAddress").ifEmpty { null },

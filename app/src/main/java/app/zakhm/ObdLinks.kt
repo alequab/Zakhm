@@ -179,8 +179,6 @@ class BleObdLink(private val context: Context, private val device: BluetoothDevi
         // Asks for Bluetooth 5's faster radio mode; most adapters keep the standard one, which is fine.
         val opened = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_2M_MASK)
             ?: throw IOException("Bluetooth is off")
-        // If close() ran while connectGatt did (the app stopping mid-connect), nothing else would ever close
-        // this connection, and it could keep the adapter, which takes one phone at a time.
         synchronized(this) {
             if (closed) {
                 opened.disconnect()

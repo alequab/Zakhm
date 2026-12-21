@@ -62,11 +62,9 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
     private val _update = MutableStateFlow<UpdateState>(UpdateState.None)
     val update: StateFlow<UpdateState> = _update
 
-    /** The update server turned the debug key down, so settings asks for it again. */
     private val _debugKeyRefused = MutableStateFlow(false)
     val debugKeyRefused: StateFlow<Boolean> = _debugKeyRefused
 
-    /** Switches channel (and saves a typed key), then looks for that channel's build at once. */
     fun chooseChannel(channel: UpdateChannel, key: String? = null) {
         Updater.choose(getApplication(), channel, key)
         _debugKeyRefused.value = false
@@ -323,8 +321,6 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         stopScan()
-        // A rebuild (night mode, car mode, language) is not leaving: the controller outlives it in the
-        // ViewModel, and stopping it here ended the drive being recorded.
         if (!isChangingConfigurations) viewModel.controller.stop()
     }
 

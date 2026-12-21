@@ -166,12 +166,11 @@ class ObdConnection(
     private var silentListens = 0
     private var lastRequested: Double? = null
     private var surveyed = false
-    /** The adapter the stream checks above were made on. Another car's adapter starts them again. */
-    private var streamAddress: String? = null
+    private var streamCheckedOnAdapter: String? = null
 
     private fun forgetStreamUnless(address: String) {
-        if (address == streamAddress) return
-        streamAddress = address
+        if (address == streamCheckedOnAdapter) return
+        streamCheckedOnAdapter = address
         stream = Stream.UNTRIED
         streamMatches = 0
         streamMismatches = 0

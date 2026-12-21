@@ -24,7 +24,6 @@ android {
 
         val updateUrl = providers.gradleProperty("zakhmUpdateUrl").getOrElse("")
         buildConfigField("String", "UPDATE_URL", "\"$updateUrl\"")
-        // The public build: stable channel, no debug key (one is typed in settings to switch to the debug build).
         buildConfigField("String", "UPDATE_CHANNEL", "\"STABLE\"")
         buildConfigField("String", "DEBUG_KEY", "\"\"")
     }

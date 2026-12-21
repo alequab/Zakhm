@@ -29,9 +29,6 @@ import java.security.MessageDigest
  * newest release and `GET {server}/apk/{versionCode}` serves its APK. The APK's
  * size and SHA-256 are checked first, and Android itself refuses one that isn't
  * signed with this app's key. The user always confirms on Android's own screen.
- *
- * The debug channel ([UpdateChannel.DEBUG]) lives under `{server}/debug/` and answers only with the debug key,
- * typed in settings or built into the debug build. Public builds carry no key.
  */
 object Updater {
     const val EXTRA_SHOW_UPDATE = "show_update"
@@ -53,12 +50,10 @@ object Updater {
 
     private val enabled: Boolean get() = server.startsWith("https://")
 
-    /** The channel this build was published on. */
     val builtChannel: UpdateChannel get() = UpdateChannel.of(BuildConfig.UPDATE_CHANNEL) ?: UpdateChannel.STABLE
 
     private fun preferences(context: Context) = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
-    /** The channel chosen in settings, or the build's own until one is chosen. */
     fun channel(context: Context): UpdateChannel =
         UpdateChannel.of(preferences(context).getString(KEY_CHANNEL, null)) ?: builtChannel
 
@@ -67,20 +62,18 @@ object Updater {
 
     fun hasDebugKey(context: Context) = debugKey(context).isNotEmpty()
 
-    /** Saves the channel, and a newly typed debug key if one was given. */
     fun choose(context: Context, channel: UpdateChannel, key: String? = null) {
         val edit = preferences(context).edit().putString(KEY_CHANNEL, channel.name)
         key?.trim()?.let { edit.putString(KEY_DEBUG_KEY, it) }
         edit.apply()
     }
 
-    /** The server refused the debug key: wrong, or changed on the server. */
     class KeyRefused : IOException("The update server refused the debug key")
 
     private fun isArabic(context: Context) =
         context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
 
-    /** The chosen channel's newest build, if it should replace this one. Blocks on the network. */
+    /** Blocks on the network. */
     fun check(context: Context): AvailableUpdate? {
         if (!enabled) return null
         val channel = channel(context)

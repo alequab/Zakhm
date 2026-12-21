@@ -15,10 +15,8 @@ class UpdateChannelTest {
 
     @Test
     fun switchingChannelOffersTheSameVersionButNeverAnOlderOne() {
-        // Stable 1.6.5 to debug 1.6.5 and back, without waiting for a newer release.
         assertTrue(UpdateChannel.offered(27, UpdateChannel.DEBUG, built = UpdateChannel.STABLE, installedCode = 27))
         assertTrue(UpdateChannel.offered(27, UpdateChannel.STABLE, built = UpdateChannel.DEBUG, installedCode = 27))
-        // Android refuses to install an older version over a newer one.
         assertFalse(UpdateChannel.offered(26, UpdateChannel.DEBUG, built = UpdateChannel.STABLE, installedCode = 27))
     }
 

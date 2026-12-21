@@ -10,7 +10,6 @@ data class AvailableUpdate(
     val notes: String,
     val sha256: String,
     val size: Long,
-    /** The channel it came from, which says where its APK is. */
     val channel: UpdateChannel = UpdateChannel.STABLE,
 )
 

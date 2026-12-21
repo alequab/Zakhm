@@ -32,12 +32,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/**
- * The screens with the worst data a real driver can produce (break-ui, 2026-12-21): the longest car names the
- * app accepts or suggests, top speeds and G a fast car reaches, a recording left on for a day and a half, many
- * cars and drives, Arabic, a small phone and large text. Saved to `build/screens/worst-*.png` to look at;
- * a failure here means a screen crashed while being composed.
- */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w393dp-h851dp-port-xxhdpi")
@@ -45,11 +39,9 @@ class WorstCaseScreensTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
-    /** 40 characters: the most the name box takes. */
     private val longName = "Hyundai Grand i10 Nios Sportz Dual Tone!"
     private val longArabicName = "كيا بيكانتو الفضية سيارة العائلة الكبيرة"
 
-    /** Named by the app itself from Android Auto's model, which skips the name box's limit. */
     private val suggested = "Mercedes-Benz GLE 450 4MATIC Coupé AMG Line Night Edition 2024"
 
     private val fast = TelemetrySnapshot(
@@ -170,7 +162,6 @@ class WorstCaseScreensTest {
     @Config(qualifiers = "w320dp-h568dp-port-xhdpi")
     fun dashboardSmallPhone() {
         dashboard(state())
-        // A day and a half of recording read "2262:09" as minutes.
         compose.onNodeWithText("37:42:09").assertExists()
         save("dashboard-320")
     }
@@ -215,7 +206,6 @@ class WorstCaseScreensTest {
     @Config(qualifiers = "ar-w320dp-h568dp-port-xhdpi", fontScale = 1.5f)
     fun drivesArabicLargeText() {
         drivesList(drives(3))
-        // Arabic-Indic digits beside the Western ones the rest of the line uses, and a Latin comma in the date.
         compose.onNodeWithText("26 س 59 د · 1,834.3 كم · الأعلى 287 كم/س · 2.43 G").assertExists()
         compose.onNodeWithText("الثلاثاء 11 نوفمبر 2025، 16:06", substring = true).assertExists()
         save("drives-ar-320-text150")

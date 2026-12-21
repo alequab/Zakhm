@@ -163,12 +163,9 @@ data class ScreenSettings(
     val bluetoothOff: Boolean = false,
     /** While driving, the dashboard keeps only the readings once it has been left untouched a while. */
     val driveMode: Boolean = false,
-    /** Which builds the app updates to. */
     val updateChannel: UpdateChannel = UpdateChannel.STABLE,
-    /** The debug channel is chosen but has no key yet, or the server refused it. */
     val needsDebugKey: Boolean = false,
     val debugKeyRefused: Boolean = false,
-    /** This build's version, to see which one is installed. */
     val thisBuild: String = "",
 )
 
@@ -183,7 +180,7 @@ class ScreenActions(
     val setUseMph: (Boolean) -> Unit,
     val setRotation: (RotationMode) -> Unit,
     val setLanguage: (AppLanguage) -> Unit,
-    /** For the car with this id. The last value says whether the change is final and worth saving. */
+    /** The last value says whether the change is final and worth saving. */
     val setTheme: (String?, CarTheme, Boolean) -> Unit,
     val selectInput: (SpeedInput) -> Unit,
     val selectObdDevice: (String) -> Unit,
@@ -213,7 +210,6 @@ class ScreenActions(
     val enableBluetooth: () -> Unit = {},
     val setDriveMode: (Boolean) -> Unit = {},
     val setUpdateChannel: (UpdateChannel) -> Unit = {},
-    /** Saves the debug key typed in settings and switches to the debug channel. */
     val saveDebugKey: (String) -> Unit = {},
 )
 
@@ -223,7 +219,6 @@ private val TabularDigits = TextStyle(fontFeatureSettings = "tnum")
 
 private val PanelShape = RoundedCornerShape(18.dp)
 
-/** How long a drive has been recording: 12:05, then 1:02:09 past an hour, not 62:09. */
 internal fun recordingTime(seconds: Long): String =
     if (seconds < 3600) "%d:%02d".format(Locale.US, seconds / 60, seconds % 60)
     else "%d:%02d:%02d".format(Locale.US, seconds / 3600, seconds / 60 % 60, seconds % 60)
@@ -1367,8 +1362,6 @@ private fun ColumnScope.SettingsPage(group: SettingsGroup, state: TelemetryUiSta
             SettingsSection(R.string.section_cars, carHint(state)) { CarSettings(state, actions) }
             SettingsSection(R.string.section_car_bluetooth, stringResource(R.string.car_bluetooth_hint)) { CarBluetoothSettings(state, settings, actions) }
             SettingsSection(R.string.section_theme, stringResource(R.string.theme_hint)) {
-                // Keyed on the car, so a colour being dragged when the app switches cars is dropped,
-                // not written into the newly active car.
                 val carId = state.activeCarId
                 key(carId) {
                     ThemeSettings(state.cars.firstOrNull { it.id == carId }?.theme ?: CarTheme.DEFAULT, withHeading = false) { theme, final ->
@@ -1456,7 +1449,6 @@ private fun ColumnScope.SettingsPage(group: SettingsGroup, state: TelemetryUiSta
     }
 }
 
-/** Stable or the private debug build, and the debug key when the server needs one. */
 @Composable
 private fun UpdateChannelSettings(settings: ScreenSettings, actions: ScreenActions) {
     ChoiceRow(

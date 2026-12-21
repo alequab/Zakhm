@@ -319,10 +319,7 @@ class TelemetryController(private val context: Context) {
         publish()
     }
 
-    /**
-     * Changes the colours of the car the editor showed ([carId], or the active car if unknown), even if the
-     * active car changed since. Sliders call this constantly, so only final changes are written to storage.
-     */
+    /** Sliders call this constantly, so only final changes are written to storage. */
     fun setTheme(carId: String?, theme: CarTheme, final: Boolean) = handler.post {
         cars.update(carId ?: cars.active.id) { it.copy(theme = theme) }
         if (final) saveCars()
