@@ -46,7 +46,8 @@ private const val TRIPS_SHOWN = 3
 internal fun tripTitle(context: Context, summary: TripSummary): String {
     val language = context.resources.configuration.locales[0].language
     val locale = Locale.forLanguageTag("$language-u-nu-latn")
-    return SimpleDateFormat("EEE d MMM yyyy, HH:mm", locale).format(Date(summary.startMs))
+    val comma = if (language == "ar") "،" else ","
+    return SimpleDateFormat("EEE d MMM yyyy'$comma' HH:mm", locale).format(Date(summary.startMs))
 }
 
 private class TripFigures(val duration: String, val distance: String, val topSpeed: String, val strongestG: String, val moving: String)
@@ -55,13 +56,13 @@ private fun tripFigures(context: Context, summary: TripSummary, useMph: Boolean)
     fun span(seconds: Long): String {
         val minutes = seconds / 60
         return if (minutes < 60) {
-            context.getString(R.string.drive_minutes, minutes)
+            context.getString(R.string.drive_minutes).format(Locale.US, minutes)
         } else {
-            context.getString(R.string.drive_hours, minutes / 60, minutes % 60)
+            context.getString(R.string.drive_hours).format(Locale.US, minutes / 60, minutes % 60)
         }
     }
     val duration = span(summary.durationS)
-    val distance = "%.1f %s".format(
+    val distance = "%,.1f %s".format(
         Locale.US,
         summary.distanceM / if (useMph) METERS_PER_MILE else METERS_PER_KM,
         context.getString(if (useMph) R.string.unit_mi else R.string.unit_km),
@@ -134,7 +135,7 @@ internal fun tripText(context: Context, summary: TripSummary, useMph: Boolean): 
         ),
         legendName = context.getString(R.string.trip_legend),
         duration = { s ->
-            if (s < 60) context.getString(R.string.trip_seconds, s.toInt()) else context.getString(R.string.trip_minutes_seconds, (s / 60).toInt(), (s % 60).toInt())
+            if (s < 60) context.getString(R.string.trip_seconds).format(Locale.US, s.toInt()) else context.getString(R.string.trip_minutes_seconds).format(Locale.US, (s / 60).toInt(), (s % 60).toInt())
         },
         speedLabel = context.getString(R.string.trip_speed_folder),
         timeLabel = context.getString(R.string.trip_fact_time),

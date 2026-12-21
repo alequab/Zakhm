@@ -91,6 +91,7 @@ class ObdConnection(
                 if (!client.initialize()) throw IOException("Adapter rejected setup")
                 worked[address] = type
                 failures = 0
+                forgetStreamUnless(address)
                 onLinked(address)
                 client.readVin()?.let(onVin)
                 poll(client)
@@ -165,6 +166,19 @@ class ObdConnection(
     private var silentListens = 0
     private var lastRequested: Double? = null
     private var surveyed = false
+    /** The adapter the stream checks above were made on. Another car's adapter starts them again. */
+    private var streamAddress: String? = null
+
+    private fun forgetStreamUnless(address: String) {
+        if (address == streamAddress) return
+        streamAddress = address
+        stream = Stream.UNTRIED
+        streamMatches = 0
+        streamMismatches = 0
+        silentListens = 0
+        lastRequested = null
+        surveyed = false
+    }
     private var misses = 0
     private var lastAnswer = 0L
 

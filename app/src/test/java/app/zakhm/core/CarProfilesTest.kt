@@ -185,8 +185,44 @@ class CarProfilesTest {
     fun damagedSaveFileIsRejected() {
         assertNull(CarProfileJson.decode("not json"))
         assertNull(CarProfileJson.decode("{}"))
-        assertNull(CarProfileJson.decode("""{"cars":[{"id":"a"}]}"""))
-        assertNull(CarProfileJson.decode("""{"cars":[{"id":"a","name":"x","input":"BOAT"}]}"""))
+    }
+
+    @Test
+    fun oneUnreadableCarDoesNotLoseTheOthers() {
+        // One broken car used to make the whole file unreadable, and the next save wrote over every car.
+        val saved = CarProfileJson.decode("""{"activeId":"b","cars":[{"id":"a"},{"id":"b","name":"Kept","input":"OBD"}]}""")!!
+        assertEquals(listOf("b"), saved.cars.map { it.id })
+        assertEquals(SpeedInput.OBD, saved.cars.single().input)
+        assertEquals("b", saved.activeId)
+    }
+
+    @Test
+    fun aSpeedSourceThisVersionDoesNotKnowFallsBackToGps() {
+        val saved = CarProfileJson.decode("""{"cars":[{"id":"a","name":"x","input":"BOAT"}]}""")!!
+        assertEquals("x", saved.cars.single().name)
+        assertEquals(SpeedInput.PHONE, saved.cars.single().input)
+    }
+
+    @Test
+    fun aNameTheAppSuggestsKeepsToTheNameBoxLimit() {
+        // Android Auto's model name skipped the 40 characters the name box allows.
+        val long = "Mercedes-Benz GLE 450 4MATIC Coupé AMG Line Night Edition 2024"
+        val cars = registry()
+        val car = cars.saveAsNew(CarIdentity("model:x", long))
+        assertEquals(long.take(CarRegistry.MAX_NAME_LENGTH).trim(), car.name)
+        assertTrue(car.name.length <= CarRegistry.MAX_NAME_LENGTH)
+    }
+
+    @Test
+    fun aThemeChangeGoesToTheCarItWasMadeFor() {
+        // The theme editor's last change could land after the app switched cars by itself.
+        val cars = registry(listOf(CarProfile("a", "A"), CarProfile("b", "B")), active = "a")
+        cars.select("b")
+        cars.update("a") { it.copy(theme = ThemePreset.entries.last().theme) }
+        assertEquals(ThemePreset.entries.last().theme, cars.cars.first { it.id == "a" }.theme)
+        assertEquals(CarTheme.DEFAULT, cars.cars.first { it.id == "b" }.theme)
+        cars.update("gone") { it.copy(name = "x") }
+        assertEquals(listOf("A", "B"), cars.cars.map { it.name })
     }
 
     @Test

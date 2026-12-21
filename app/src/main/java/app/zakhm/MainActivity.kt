@@ -46,6 +46,7 @@ import app.zakhm.core.TripExport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
@@ -81,6 +82,11 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
             val found = try {
                 Updater.check(getApplication())
             } catch (_: IOException) {
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: RuntimeException) {
+                // Android's network code can throw others too, and an update check must not end the app.
                 null
             }
             if (found != null && _update.value == UpdateState.None) _update.value = UpdateState.Available(found)
@@ -230,7 +236,7 @@ class MainActivity : ComponentActivity() {
             setRotation = ::setRotationMode,
             setDriveMode = ::setDriveModeChoice,
             setLanguage = ::setLanguage,
-            setTheme = { theme, final -> controller.setTheme(theme, final) },
+            setTheme = { carId, theme, final -> controller.setTheme(carId, theme, final) },
             selectInput = ::selectInput,
             selectObdDevice = { controller.selectObdDevice(it) },
             requestBluetooth = ::requestBluetooth,
@@ -281,7 +287,9 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         stopScan()
-        viewModel.controller.stop()
+        // A rebuild (night mode, car mode, language) is not leaving: the controller outlives it in the
+        // ViewModel, and stopping it here ended the drive being recorded.
+        if (!isChangingConfigurations) viewModel.controller.stop()
     }
 
     private fun checkPermission() =

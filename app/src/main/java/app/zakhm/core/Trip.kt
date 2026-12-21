@@ -40,6 +40,12 @@ class TripRecorder {
         sideG = stronger(sideG, side)
     }
 
+    /** Forgets the push kept since the last point, so a new drive doesn't start with the previous one's. */
+    fun reset() {
+        forwardG = null
+        sideG = null
+    }
+
     fun onPosition(
         timeMs: Long,
         latitude: Double,

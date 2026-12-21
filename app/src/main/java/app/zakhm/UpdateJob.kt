@@ -12,6 +12,8 @@ class UpdateJob : JobService() {
                 Updater.check(this)?.let { Updater.notifyOnce(this, it) }
             } catch (_: IOException) {
                 // Offline or the server is down. The next period tries again.
+            } catch (_: RuntimeException) {
+                // Android's network code can throw others too; on this bare thread one would end the app.
             }
             jobFinished(params, false)
         }.start()

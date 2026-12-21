@@ -59,6 +59,17 @@ class TripTest {
     }
 
     @Test
+    fun aNewDriveDoesNotStartWithThePreviousDrivesPush() {
+        // A hard stop just before ending a drive, with no place after it, showed up at the next drive's start.
+        val recorder = TripRecorder()
+        recorder.onG(-0.7, 0.3)
+        recorder.reset()
+        val first = recorder.onPosition(5, 24.0, 46.0, 0.0)
+        assertNull(first.forwardG)
+        assertNull(first.sideG)
+    }
+
+    @Test
     fun aSavedDriveReadsBackTheSame() {
         val points = listOf(
             TripPoint(1_700_000_000_000, 24.713552, 46.675296, 13.89, 0.123, -0.456),

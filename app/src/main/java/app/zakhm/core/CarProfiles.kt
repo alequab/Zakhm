@@ -92,9 +92,12 @@ class CarRegistry(
         return true
     }
 
-    fun updateActive(change: (CarProfile) -> CarProfile) {
-        val i = saved.indexOfFirst { it.id == activeCarId }
-        saved[i] = change(saved[i]).copy(id = activeCarId)
+    fun updateActive(change: (CarProfile) -> CarProfile) = update(activeCarId, change)
+
+    /** Changes the car with [id]. Does nothing if it was deleted meanwhile. */
+    fun update(id: String, change: (CarProfile) -> CarProfile) {
+        val i = saved.indexOfFirst { it.id == id }
+        if (i >= 0) saved[i] = change(saved[i]).copy(id = id)
     }
 
     /** Makes the car linked to this Bluetooth device active. Null if no car is linked to it. */
@@ -124,7 +127,7 @@ class CarRegistry(
     /** Saves [identity] to the active car, replacing any it had. A name the user chose is kept. */
     fun saveToActive(identity: CarIdentity): CarProfile {
         updateActive {
-            it.copy(identityKey = identity.key, name = if (it.name == DEFAULT_NAME) identity.suggestedName else it.name)
+            it.copy(identityKey = identity.key, name = if (it.name == DEFAULT_NAME) cleanName(identity.suggestedName) else it.name)
         }
         return active
     }
@@ -134,7 +137,7 @@ class CarRegistry(
         val current = active
         val car = CarProfile(
             id = newId(),
-            name = identity.suggestedName,
+            name = cleanName(identity.suggestedName),
             identityKey = identity.key,
             input = current.input,
             obdAddress = current.obdAddress,
@@ -144,10 +147,13 @@ class CarRegistry(
         return car
     }
 
-    private fun cleanName(name: String) = name.trim().ifEmpty { DEFAULT_NAME }
+    private fun cleanName(name: String) = name.trim().take(MAX_NAME_LENGTH).trim().ifEmpty { DEFAULT_NAME }
 
     companion object {
         const val DEFAULT_NAME = "My car"
+
+        /** The name box takes this many characters, and a name the app suggests is cut to the same. */
+        const val MAX_NAME_LENGTH = 40
     }
 }
 
@@ -171,7 +177,17 @@ object CarProfileJson {
         val root = JSONObject(text)
         val array = root.getJSONArray("cars")
         Saved(
-            cars = (0 until array.length()).map { decodeCar(array.getJSONObject(it)) },
+            // One car that can't be read is skipped, not taken as a reason to drop all the others:
+            // the next save would write over them.
+            cars = (0 until array.length()).mapNotNull { i ->
+                try {
+                    decodeCar(array.getJSONObject(i))
+                } catch (_: JSONException) {
+                    null
+                } catch (_: IllegalArgumentException) {
+                    null
+                }
+            },
             activeId = root.optString("activeId").ifEmpty { null },
         )
     } catch (_: JSONException) {
@@ -237,7 +253,8 @@ object CarProfileJson {
         id = json.getString("id"),
         name = json.getString("name"),
         identityKey = json.optString("identityKey").ifEmpty { null },
-        input = SpeedInput.valueOf(json.getString("input")),
+        // A source this version doesn't know (saved by a newer one) falls back to the phone's GPS.
+        input = SpeedInput.entries.firstOrNull { it.name == json.optString("input") } ?: SpeedInput.PHONE,
         obdAddress = json.optString("obdAddress").ifEmpty { null },
         bluetoothAddress = json.optString("bluetoothAddress").ifEmpty { null },
         bluetoothName = json.optString("bluetoothName").ifEmpty { null },

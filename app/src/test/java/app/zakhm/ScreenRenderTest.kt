@@ -91,7 +91,7 @@ class ScreenRenderTest {
         setUseMph = {},
         setRotation = {},
         setLanguage = {},
-        setTheme = { _, _ -> },
+        setTheme = { _, _, _ -> },
         selectInput = {},
         selectObdDevice = {},
         requestBluetooth = {},
@@ -328,7 +328,7 @@ class ScreenRenderTest {
         compose.setContent {
             TelemetryScreen(state(), UpdateState.None, true, settings.copy(driveMode = driveMode), ScreenActions(
                 requestPermission = {}, calibrate = {}, resetPeaks = {}, setUseMph = {}, setRotation = {}, setLanguage = {},
-                setTheme = { _, _ -> }, selectInput = {}, selectObdDevice = {}, requestBluetooth = {}, scanForAdapters = {},
+                setTheme = { _, _, _ -> }, selectInput = {}, selectObdDevice = {}, requestBluetooth = {}, scanForAdapters = {},
                 toggleObdConnection = {}, selectCar = {}, addCar = {}, renameCar = { _, _ -> }, deleteCar = {},
                 saveUnknownCarToCurrent = {}, saveUnknownCarAsNew = {}, skipUnknownCar = {}, toggleRecording = {},
                 shareRecording = {}, startUpdate = {}, dismissUpdate = {}, setDriveMode = { driveMode = it },

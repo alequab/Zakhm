@@ -64,6 +64,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -173,8 +174,8 @@ class ScreenActions(
     val setUseMph: (Boolean) -> Unit,
     val setRotation: (RotationMode) -> Unit,
     val setLanguage: (AppLanguage) -> Unit,
-    /** The second value says whether the change is final and worth saving. */
-    val setTheme: (CarTheme, Boolean) -> Unit,
+    /** For the car with this id. The last value says whether the change is final and worth saving. */
+    val setTheme: (String?, CarTheme, Boolean) -> Unit,
     val selectInput: (SpeedInput) -> Unit,
     val selectObdDevice: (String) -> Unit,
     val requestBluetooth: () -> Unit,
@@ -210,7 +211,10 @@ private val TabularDigits = TextStyle(fontFeatureSettings = "tnum")
 
 private val PanelShape = RoundedCornerShape(18.dp)
 
-private const val MAX_CAR_NAME_LENGTH = 40
+/** How long a drive has been recording: 12:05, then 1:02:09 past an hour, not 62:09. */
+internal fun recordingTime(seconds: Long): String =
+    if (seconds < 3600) "%d:%02d".format(Locale.US, seconds / 60, seconds % 60)
+    else "%d:%02d:%02d".format(Locale.US, seconds / 3600, seconds / 60 % 60, seconds % 60)
 
 /**
  * The text sizes for everything that isn't an instrument's own number, on Material's
@@ -621,7 +625,7 @@ private fun RecordButton(state: TelemetryUiState, onToggle: () -> Unit) {
         }
         if (state.recording) {
             Text(
-                "%d:%02d".format(Locale.US, state.recordingSeconds / 60, state.recordingSeconds % 60),
+                recordingTime(state.recordingSeconds),
                 color = Alert,
                 fontSize = DashType.Body,
                 style = TabularDigits,
@@ -1351,7 +1355,14 @@ private fun ColumnScope.SettingsPage(group: SettingsGroup, state: TelemetryUiSta
             SettingsSection(R.string.section_cars, carHint(state)) { CarSettings(state, actions) }
             SettingsSection(R.string.section_car_bluetooth, stringResource(R.string.car_bluetooth_hint)) { CarBluetoothSettings(state, settings, actions) }
             SettingsSection(R.string.section_theme, stringResource(R.string.theme_hint)) {
-                ThemeSettings(state.cars.firstOrNull { it.id == state.activeCarId }?.theme ?: CarTheme.DEFAULT, withHeading = false, onChange = actions.setTheme)
+                // Keyed on the car, so a colour being dragged when the app switches cars is dropped,
+                // not written into the newly active car.
+                val carId = state.activeCarId
+                key(carId) {
+                    ThemeSettings(state.cars.firstOrNull { it.id == carId }?.theme ?: CarTheme.DEFAULT, withHeading = false) { theme, final ->
+                        actions.setTheme(carId, theme, final)
+                    }
+                }
             }
         }
         SettingsGroup.SOURCE -> {
@@ -1531,7 +1542,7 @@ private fun CarNameDialog(title: String, initial: String, onDismiss: () -> Unit,
         text = {
             OutlinedTextField(
                 value = name,
-                onValueChange = { name = it.take(MAX_CAR_NAME_LENGTH) },
+                onValueChange = { name = it.take(CarRegistry.MAX_NAME_LENGTH) },
                 label = { Text(stringResource(R.string.car_name_label)) },
                 singleLine = true,
             )

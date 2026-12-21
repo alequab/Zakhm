@@ -319,9 +319,12 @@ class TelemetryController(private val context: Context) {
         publish()
     }
 
-    /** Changes the active car's colours. Sliders call this constantly, so only final changes are written to storage. */
-    fun setTheme(theme: CarTheme, final: Boolean) = handler.post {
-        cars.updateActive { it.copy(theme = theme) }
+    /**
+     * Changes the colours of the car the editor showed ([carId], or the active car if unknown), even if the
+     * active car changed since. Sliders call this constantly, so only final changes are written to storage.
+     */
+    fun setTheme(carId: String?, theme: CarTheme, final: Boolean) = handler.post {
+        cars.update(carId ?: cars.active.id) { it.copy(theme = theme) }
         if (final) saveCars()
         publish()
     }
@@ -682,6 +685,7 @@ class TelemetryController(private val context: Context) {
         tripWriter = out
         tripFile = file
         tripPoints = 0
+        tripRecorder.reset()
     }
 
     /** Adds where the car is now to the drive being saved. */
