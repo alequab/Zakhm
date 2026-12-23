@@ -203,7 +203,7 @@ class TelemetryEngine {
         calmForce = calm
         calmGyro += (rawGyro - calmGyro) * calmAlpha
 
-        history.add(time, force, rawGyro, speedFilter.speed - speedFilter.cumulativeCorrection, calm, calmGyro)
+        history.add(time, force, rawGyro, speedFilter.speed - speedFilter.cumulativeCorrection, calm, calmGyro, speedFilter.integral)
 
         if (time - lastHandCheck >= HAND_CHECK_INTERVAL) {
             lastHandCheck = time
@@ -343,11 +343,6 @@ class TelemetryEngine {
 
     fun currentPeaks(): Peaks = peaks
 
-    /**
-     * Switches to a saved car's calibration and peaks. The calibration is only a
-     * starting point: a phone tilted differently is caught at the next stop, and a
-     * phone turned differently is corrected by fresh forward learning.
-     */
     /** Loads what was learned about this phone's GPS on earlier runs. */
     fun loadGpsTrust(saved: GpsTrust.Saved?) {
         gpsTrust = GpsTrust(saved)
@@ -358,6 +353,11 @@ class TelemetryEngine {
     /** What the phone's reported GPS accuracy is multiplied by, and whether it has been measured yet. */
     fun gpsTrustScale(): Pair<Double, Boolean> = gpsTrust.scale to gpsTrust.learned
 
+    /**
+     * Switches to a saved car's calibration and peaks. The calibration is only a
+     * starting point: a phone tilted differently is caught at the next stop, and a
+     * phone turned differently is corrected by fresh forward learning.
+     */
     fun loadCar(mount: MountCalibration?, savedPeaks: Peaks, learned: LearnedCar = LearnedCar()) {
         resetMount()
         stillnessModel = StillnessModel(learned.stillness)
@@ -406,7 +406,12 @@ class TelemetryEngine {
                 SpeedSource.ACQUIRING, SpeedSource.NO_SIGNAL -> null
             },
             speedSource = source,
-            speedSigmaMps = if (speedFilter.initialized) speedFilter.sigma else null,
+            speedSigmaMps = when {
+                !speedFilter.initialized -> null
+                // With no readings coming in, the doubt really does keep growing.
+                source == SpeedSource.ESTIMATED -> speedFilter.sigma
+                else -> speedFilter.sigmaAtReading
+            },
             calibration = when {
                 up == null -> CalibrationState.WAITING_FOR_STOP
                 fwd == null -> CalibrationState.LEARNING_FORWARD
@@ -597,7 +602,7 @@ class TelemetryEngine {
 
     private fun phoneSpeedKnown() = mountUp != null && forward != null && !inHand && speedFilter.initialized
 
-    private fun phoneSpeedAt(time: Double): Double? = history.speedAt(time)
+    private fun phoneSpeedAt(time: Double): Double? = history.integralAt(time)
 
     /** How many times calibration has been thrown away, and why the last time, for the log. */
     var calibrationLosses = 0
@@ -894,7 +899,6 @@ class TelemetryEngine {
         const val MIN_LEARNING_RATE = 0.3
         const val MAX_LEARNING_YAW_RATE = 0.06
         const val MIN_LEARNING_TURN = 0.5
-        const val MAX_CRUISING_SPREAD_RADIANS = 15.0 * Math.PI / 180.0
 
         /** More than cornering tilts the force from its average (0.7 G is about 35 degrees): the phone moved. */
         const val MAX_RUN_JUMP_RADIANS = 35.0 * Math.PI / 180.0

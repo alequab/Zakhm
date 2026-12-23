@@ -81,6 +81,7 @@ private class SpeedCarScreen(carContext: CarContext) : Screen(carContext), Defau
     override fun onStop(owner: LifecycleOwner) {
         if (listening) carInfo().removeSpeedListener(speedListener)
         listening = false
+        receiving = false
     }
 
     private fun hasPermission() =

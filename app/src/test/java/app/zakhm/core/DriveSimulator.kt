@@ -52,6 +52,8 @@ class DriveSimulator(
     private val obd: SimulatedObd? = null,
     /** Strength of the road's shake while rolling, in m/s^2. A parked car has none. */
     private val roadRumble: Double = 0.0,
+    /** Size of a slowly wandering error in the push along the car, in m/s^2, as real roads and mounts give. */
+    private val forwardDrift: Double = 0.0,
 ) {
     /** Reports [scale] times the speed of [lag] seconds earlier, [rate] times a second, in whole km/h. */
     data class SimulatedObd(val rate: Double = 5.0, val lag: Double = 0.6, val scale: Double = 1.0)
@@ -67,6 +69,10 @@ class DriveSimulator(
         return pastSpeeds.lastOrNull { it.first <= target }?.second ?: pastSpeeds.firstOrNull()?.second ?: speed
     }
     private val random = Random(seed)
+
+    /** Separate, so adding a drift doesn't change any other test's noise. */
+    private val driftRandom = Random(seed + 1)
+    private var drift = 0.0
     private val imuRate = 200
     private val dt = 1.0 / imuRate
 
@@ -108,8 +114,9 @@ class DriveSimulator(
         // Nose-up rotation is negative about the car's left-pointing y axis.
         val pitchRate = (pitch - previousPitch) / dt
         val gyroCar = Vec3(0.0, -pitchRate, m.yawRate)
+        if (forwardDrift > 0.0) drift += -drift * dt / DRIFT_SECONDS + forwardDrift * kotlin.math.sqrt(2 * dt / DRIFT_SECONDS) * driftRandom.nextGaussian()
         val forceCar = Vec3(
-            m.accel + STANDARD_GRAVITY * sin(pitch),
+            m.accel + drift + STANDARD_GRAVITY * sin(pitch),
             speed * m.yawRate,
             STANDARD_GRAVITY * cos(pitch),
         )
@@ -154,6 +161,9 @@ class DriveSimulator(
     )
 
     companion object {
+        /** How long a drift lasts: about as long as a slope or a bend. */
+        private const val DRIFT_SECONDS = 4.0
+
         /** A phone leaning back about 30 degrees and rotated about 20 degrees on its mount. */
         val MOUNT_TILTED: Triple<Vec3, Vec3, Vec3> = run {
             val pitch = Math.toRadians(30.0)

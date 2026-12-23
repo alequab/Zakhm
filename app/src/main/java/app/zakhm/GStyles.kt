@@ -59,6 +59,10 @@ enum class GStyle(@StringRes val label: Int) {
 
     /** Nested frames around the number, lit on the side the push goes, more of them the harder it is. */
     WINDOW(R.string.g_style_window),
+    ;
+
+    /** Whether it can show the push felt in the seat; the ring's two pedals only mean the car's own movement. */
+    val followsView get() = this != RING
 }
 
 private const val PEDAL_SEGMENTS = 10

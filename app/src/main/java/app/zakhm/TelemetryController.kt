@@ -50,6 +50,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,8 +65,9 @@ data class TelemetryUiState(
     val obdAddress: String? = null,
     val cars: List<CarProfile> = emptyList(),
     val activeCarId: String? = null,
-    /** Briefly set after the app recognizes a car by itself. */
-    val carNotice: String? = null,
+    /** Briefly set after something worth telling: a car recognized, a drive saved, a recording that failed. */
+    val notice: String? = null,
+    val noticeIsError: Boolean = false,
     /** A car that identified itself but isn't saved, waiting for the user to decide. */
     val unknownCar: CarIdentity? = null,
     val satellitesUsed: Int? = null,
@@ -101,8 +104,9 @@ class TelemetryController(private val context: Context) {
 
     private val carStore = CarProfileStore(context)
     private lateinit var cars: CarRegistry
-    private var carNotice: String? = null
-    private var carNoticeUntil = 0L
+    private var notice: String? = null
+    private var noticeIsError = false
+    private var noticeUntil = 0L
     private var unknownCar: CarIdentity? = null
     private var unknownCarViaObd = false
 
@@ -128,6 +132,12 @@ class TelemetryController(private val context: Context) {
     private var tripFile: File? = null
     private var tripPoints = 0
     private var trips = emptyList<SavedTrip>()
+
+    /** Reads the saved drives. A hundred long ones take seconds, which would hold up every sensor reading. */
+    private val tripReader = Executors.newSingleThreadExecutor()
+
+    /** The app was left while recording, which ended the drive; said when it's opened again. */
+    private var stoppedByLeaving = false
 
     private val capture = DebugCapture()
     private var lastGpsSpeed: Float? = null
@@ -253,13 +263,6 @@ class TelemetryController(private val context: Context) {
         }
     }
 
-    init {
-        handler.post {
-            trips = tripStore.list()
-            loadCars()
-        }
-    }
-
     /** Requires precise location permission to have been granted. */
     @SuppressLint("MissingPermission")
     fun start() = handler.post {
@@ -292,6 +295,10 @@ class TelemetryController(private val context: Context) {
         AndroidAutoSpeed.identity?.let { onCarIdentified(it, viaObd = false) }
         listenForCarBluetooth()
         startObdIfSelected()
+        if (stoppedByLeaving) {
+            stoppedByLeaving = false
+            showNotice(R.string.notice_recording_left)
+        }
         handler.post(publisher)
     }
 
@@ -310,6 +317,7 @@ class TelemetryController(private val context: Context) {
         stopObd()
         handler.removeCallbacks(publisher)
         satellitesUsed = null
+        stoppedByLeaving = recorder != null
         stopRecordingNow()
         saveCars()
         publish()
@@ -317,6 +325,7 @@ class TelemetryController(private val context: Context) {
 
     fun shutdown() {
         stop()
+        handler.post { tripReader.shutdown() }
         thread.quitSafely()
     }
 
@@ -401,17 +410,47 @@ class TelemetryController(private val context: Context) {
 
     fun toggleRecording() = handler.post {
         if (recorder != null) stopRecordingNow() else startRecordingNow()
-    }
-
-    fun deleteTrip(trip: SavedTrip) = handler.post {
-        tripStore.delete(trip.file)
-        trips = tripStore.list()
         publish()
     }
 
+    fun deleteTrip(trip: SavedTrip) = handler.post {
+        trips = trips.filter { it.file != trip.file }
+        publish()
+        reloadTrips { tripStore.delete(trip.file) }
+    }
+
+    /** Lists the saved drives again on their own thread, after [change]. */
+    private fun reloadTrips(change: () -> Unit = {}) {
+        try {
+            tripReader.execute {
+                change()
+                val found = tripStore.list()
+                handler.post {
+                    // The one being recorded isn't a saved drive yet, and mustn't be offered for deleting.
+                    trips = found.filter { it.file != tripFile }
+                    publish()
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            // The app is closing; the drives are listed at its next start.
+        }
+    }
+
+    /** Says something for a few seconds where the car's name stands. */
+    private fun showNotice(text: String, error: Boolean = false) {
+        notice = text
+        noticeIsError = error
+        noticeUntil = SystemClock.elapsedRealtime() + NOTICE_MS
+    }
+
+    private fun showNotice(text: Int) = showNotice(context.getString(text))
+
+    private fun recordingFailed(text: Int) {
+        recordingError = context.getString(text).also { showNotice(it, error = true) }
+    }
+
     /** What was learned about this phone's GPS. It belongs to the phone, so it is kept apart from the cars. */
-    // Lazy: the background thread can reach it before the constructor gets this far.
-    private val gpsTrustStore by lazy { context.getSharedPreferences("gps_trust", Context.MODE_PRIVATE) }
+    private val gpsTrustStore = context.getSharedPreferences("gps_trust", Context.MODE_PRIVATE)
 
     private fun loadGpsTrust() {
         if (!gpsTrustStore.contains(KEY_TRUST_SAMPLES)) return
@@ -612,8 +651,7 @@ class TelemetryController(private val context: Context) {
         val car = cars.active
         if (car.id != before.id) applyActiveCar() else applyActiveSource()
         if (car.id != before.id || car.identityKey != before.identityKey) {
-            carNotice = context.getString(noticeText, car.name)
-            carNoticeUntil = SystemClock.elapsedRealtime() + CAR_NOTICE_MS
+            showNotice(context.getString(noticeText, car.name))
         }
         saveCars()
         publish()
@@ -850,7 +888,8 @@ class TelemetryController(private val context: Context) {
             obdAddress = obdAddress,
             cars = cars.cars,
             activeCarId = cars.active.id,
-            carNotice = carNotice.takeIf { SystemClock.elapsedRealtime() < carNoticeUntil },
+            notice = notice.takeIf { SystemClock.elapsedRealtime() < noticeUntil },
+            noticeIsError = noticeIsError,
             unknownCar = unknownCar,
             satellitesUsed = satellitesUsed,
             gpsEnabled = gpsEnabled,
@@ -882,10 +921,10 @@ class TelemetryController(private val context: Context) {
                 startTrip(stamp)
             } catch (_: IOException) {
                 // The raw recording still runs; only the drive for the map is missing.
-                recordingError = context.getString(R.string.recording_error_trip)
+                recordingFailed(R.string.recording_error_trip)
             }
         } catch (_: IOException) {
-            recordingError = context.getString(R.string.recording_error_start)
+            recordingFailed(R.string.recording_error_start)
         }
     }
 
@@ -925,7 +964,7 @@ class TelemetryController(private val context: Context) {
             out.flush()
             tripPoints++
         } catch (_: IOException) {
-            recordingError = context.getString(R.string.recording_error_write)
+            recordingFailed(R.string.recording_error_write)
             stopTrip()
         }
     }
@@ -933,15 +972,19 @@ class TelemetryController(private val context: Context) {
     private fun stopTrip() {
         val out = tripWriter ?: return
         tripWriter = null
-        try {
+        val saved = try {
             out.close()
+            true
         } catch (_: IOException) {
-            recordingError = context.getString(R.string.recording_error_finish)
+            recordingFailed(R.string.recording_error_finish)
+            false
         }
         // Without at least two places there is no path to show.
-        if (tripPoints < 2) tripFile?.delete()
+        val empty = tripPoints < 2
+        if (empty) tripFile?.delete()
         tripFile = null
-        trips = tripStore.list()
+        if (saved && recordingError == null) showNotice(if (empty) R.string.notice_drive_empty else R.string.notice_drive_saved)
+        reloadTrips()
     }
 
     /** Raw sensor recordings are large, so only the newest are kept. */
@@ -960,7 +1003,7 @@ class TelemetryController(private val context: Context) {
             out.close()
             lastRecording = recordingFile
         } catch (_: IOException) {
-            recordingError = context.getString(R.string.recording_error_finish)
+            recordingFailed(R.string.recording_error_finish)
         }
         recordingFile = null
     }
@@ -977,8 +1020,16 @@ class TelemetryController(private val context: Context) {
                 out.flush()
             }
         } catch (_: IOException) {
-            recordingError = context.getString(R.string.recording_error_write)
+            recordingFailed(R.string.recording_error_write)
             stopRecordingNow()
+        }
+    }
+
+    // Last in the class: the background thread starts at once, and any field set below here would still be null for it.
+    init {
+        handler.post {
+            loadCars()
+            reloadTrips()
         }
     }
 
@@ -992,7 +1043,7 @@ class TelemetryController(private val context: Context) {
         /** A background search for other cars' adapters tries once a minute: it only recognises the car. */
         const val OBD_PROBE_RETRY_MS = 60_000L
         const val MAX_TRIP_POSITION_ERROR_M = 50f
-        const val CAR_NOTICE_MS = 6000L
+        const val NOTICE_MS = 6000L
         const val KEY_TRUST_ERRORS = "error_squares"
         const val KEY_TRUST_REPORTED = "reported_squares"
         const val KEY_TRUST_SAMPLES = "samples"

@@ -6,14 +6,14 @@
     <string name="update_install">تحديث</string>
     <string name="update_later">لاحقًا</string>
     <string name="update_retry">إعادة المحاولة</string>
-    <string name="update_downloading">جارٍ تنزيل %1$s: %2$d%%</string>
+    <string name="update_downloading">جارٍ تنزيل %1$s: %2$s%%</string>
     <string name="update_installing">جارٍ تثبيت %1$s. أكّد في الشاشة التالية</string>
     <string name="update_permission">اسمح بالتثبيت لهذا التطبيق، ثم اضغط تحديث</string>
     <string name="update_failed">تعذّر تنزيل التحديث</string>
     <string name="update_install_failed">لم يُثبَّت التحديث</string>
     <string name="update_channel">التحديثات</string>
 
-    <string name="location_rationale">يحتاج %1$s إلى موقعك الدقيق لقراءة السرعة من GPS. لا يُحفظ موقعك ولا يُرسل إلى أي جهة.</string>
+    <string name="location_rationale">يحتاج %1$s إلى موقعك الدقيق لقراءة السرعة من GPS. ولا يحفظ مسارك إلا حين تسجّل رحلة، ويبقى المسار على هذا الهاتف حتى تشاركه.</string>
     <string name="location_allow">السماح بالموقع الدقيق</string>
     <string name="settings">الإعدادات</string>
 
@@ -36,10 +36,10 @@
     <string name="status_gps_lost">انقطع GPS: السرعة تقديرية</string>
     <string name="status_gps">GPS</string>
     <string name="status_accuracy">±%1$s %2$s</string>
-    <string name="status_satellites">الأقمار الصناعية: %1$d</string>
+    <string name="status_satellites">الأقمار: %1$s</string>
 
     <string name="calibrate_stop">جارٍ تحديد زاوية الهاتف. أبقِه ثابتًا، أو ابدأ القيادة فقط</string>
-    <string name="calibrate_learning">قُد بشكل طبيعي: زد السرعة وفرمل وانعطف. اكتمل التعلم %1$d%%</string>
+    <string name="calibrate_learning">قُد كالمعتاد: زد السرعة وفرمل وانعطف. التعلّم %1$s%%</string>
     <string name="calibrating">جارٍ المعايرة</string>
     <string name="phone_in_hand">الهاتف في اليد، توقفت قراءة قوة G مؤقتًا</string>
 
@@ -134,7 +134,7 @@
     <string name="obd_allow_bluetooth">السماح بالبلوتوث</string>
     <string name="obd_bluetooth_off">البلوتوث مغلق، فلا يمكن الوصول إلى المحوّل. يتصل زخم من تلقاء نفسه حين يعود البلوتوث.</string>
     <string name="obd_turn_on_bluetooth">تشغيل البلوتوث</string>
-    <string name="obd_hint">أقرن محوّل ELM327 بالبلوتوث الكلاسيكي من إعدادات أندرويد، أو ابحث عن محوّل Bluetooth LE، ثم اختره هنا.</string>
+    <string name="obd_hint">اقرن من إعدادات أندرويد محوّل ELM327 يعمل بالبلوتوث الكلاسيكي، أو ابحث عن محوّل Bluetooth LE، ثم اختره هنا.</string>
     <string name="obd_none_found">لم يُعثر على محوّلات.</string>
     <string name="obd_scan">البحث عن محوّلات Bluetooth LE</string>
     <string name="obd_scanning">جارٍ البحث…</string>
@@ -167,7 +167,7 @@
     <string name="group_g">قوة G</string>
     <string name="group_drives">الرحلات</string>
     <string name="back">رجوع</string>
-    <string name="drives_count">المحفوظة: %1$d</string>
+    <string name="drives_count">المحفوظة: %1$s</string>
     <string name="drives_recording">جارٍ التسجيل…</string>
     <string name="tools_summary">معايرة، تصفير أعلى القيم</string>
     <string name="tools_hint">المعايرة تجعل التطبيق يتعلّم وضع الهاتف من جديد، وهو يفعل ذلك بنفسه عادةً. وتصفير أعلى القيم يمسح أعلى قيم G لهذه السيارة.</string>
@@ -179,14 +179,13 @@
     <string name="debug_key_label">مفتاح التصحيح</string>
     <string name="debug_key_refused">رفض خادم التحديث هذا المفتاح.</string>
     <string name="guide_step_mount">ثبّت الهاتف في حامل. تصلح أي زاوية ما دام لا يتحرك.</string>
-    <string name="guide_step_source">اختر مصدر السرعة من قسم مصدر السرعة. GPS الهاتف لا يحتاج إلى شيء إضافي.</string>
+    <string name="guide_step_source">اضغط على السطر الذي تحت اسم السيارة لتختار مصدر السرعة. GPS الهاتف لا يحتاج إلى شيء إضافي.</string>
     <string name="guide_step_drive">قُد السيارة. تظهر السرعة فورًا، وتظهر قوة G بعد أن يشعر التطبيق بتسارع السيارة وفرملتها وانعطافها، خلال نصف دقيقة غالبًا.</string>
     <string name="guide_step_focus">اضغط على عداد السرعة أو دائرة G ليملأ الشاشة. اضغط مرة أخرى لترى الاثنين.</string>
-    <string name="guide_step_record">لحفظ رحلة، افتح قسم الرحلات واضغط تسجيل الرحلة، ثم أوقف التسجيل عند الوصول. ثم اضغط فتح على الخريطة في الرحلات المحفوظة لتراها في Google Earth.</string>
+    <string name="guide_step_record">لحفظ رحلة، اضغط النقطة الحمراء في الأعلى، ثم اضغطها مرة أخرى عند الوصول. أبقِ التطبيق مفتوحًا في الأثناء، فمغادرته تنهي التسجيل. ثم افتح قسم الرحلات واضغط فتح على الخريطة لتراها في Google Earth.</string>
     <string name="guide_note">إذا أمسكت الهاتف أو حرّكته، تتوقف قراءة قوة G ثم تعود بنفسها.</string>
-    <string name="drives_hint">زر فتح على الخريطة يعرض الرحلة في Google Earth، ويجب أن يكون مثبّتًا: اضغط الأسهم على المسار لترى السرعة وقوة G عند كل نقطة. ومشاركة KMZ أو GPX ترسل الملف إلى حاسوب أو تطبيق خرائط آخر. تبقى الرحلات على هذا الهاتف حتى تشارك إحداها.</string>
+    <string name="drives_hint">زر فتح على الخريطة يعرض الرحلة في Google Earth، ويلزم أن يكون هذا التطبيق مثبّتًا: اضغط الأسهم على المسار لترى السرعة وقوة G عند كل نقطة. وزر مشاركة يرسلها إلى حاسوب أو تطبيق خرائط آخر. تبقى الرحلات على هذا الهاتف حتى تشارك إحداها.</string>
     <string name="drives_none">لا توجد رحلات بعد.</string>
-    <string name="drives_show_all">عرض الكل (%1$d)</string>
     <string name="drive_open">فتح على الخريطة</string>
     <string name="drive_in_earth_title">موجودة في Google Earth</string>
     <string name="drive_in_earth_body">حفظ Google Earth هذه الرحلة أول مرة فتحها، ولن يفتح الملف نفسه مرة أخرى. ابحث عنها في قائمة الملفات المحفوظة في Google Earth، أو أرسل نسخة جديدة. النسخة الجديدة تضيف عنصرًا آخر إلى تلك القائمة.</string>
@@ -276,4 +275,20 @@
     <string name="focus_full">ملء الشاشة</string>
     <string name="focus_back">عرض الاثنين معًا</string>
     <string name="focus_hint">اضغط على عداد السرعة أو دائرة G لتملأ الشاشة. اضغط مرة أخرى أو ارجع لترى الاثنين.</string>
+
+    <string name="location_title">شاهد سرعتك وقوة G</string>
+    <string name="location_off_hint">خدمة الموقع متوقفة في هذا الهاتف، فلا يستطيع GPS إعطاء السرعة.</string>
+    <string name="location_turn_on">تشغيل خدمة الموقع</string>
+    <string name="notice_drive_saved">حُفظت الرحلة</string>
+    <string name="notice_drive_empty">لم يصل أي موقع من GPS، فلا توجد رحلة لعرضها</string>
+    <string name="notice_recording_left">توقف التسجيل عندما غادرت التطبيق</string>
+    <string name="reset_peaks_title">تصفير أعلى القيم؟</string>
+    <string name="reset_peaks_body">ستُمسح أعلى قيم G المحفوظة لهذه السيارة. لا يمكن التراجع عن ذلك.</string>
+    <string name="peaks_reset_done">صُفّرت أعلى القيم.</string>
+    <string name="calibrate_started">بدأت المعايرة من جديد. قُد كالمعتاد، وستعود قوة G تلقائيًا.</string>
+    <string name="drive_preparing">جارٍ إعداد ملف الخريطة…</string>
+    <string name="drive_share_button">مشاركة</string>
+    <string name="drive_kmz_hint">لتطبيقَي Google Earth وGoogle My Maps، مع الألوان والعلامات وقوة G.</string>
+    <string name="drive_gpx_hint">أبسط، ويفتحه أي تطبيق خرائط آخر تقريبًا.</string>
+    <string name="drives_show_more">عرض المزيد (بقي %1$s)</string>
 </resources>

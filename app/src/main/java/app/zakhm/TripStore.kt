@@ -14,14 +14,32 @@ data class SavedTrip(val file: File, val summary: TripSummary)
  * went, so they stay in the app's own storage and leave only when shared.
  */
 class TripStore(private val dir: File) {
-    /** Newest first. A file that can't be read, or holds no path, is left out. */
-    fun list(): List<SavedTrip> = files().mapNotNull { file ->
-        val summary = try {
-            Trips.summary(read(file))
-        } catch (_: IOException) {
-            null
+    private class Known(val length: Long, val modified: Long, val summary: TripSummary?)
+
+    /** What each file held when last read, so the list doesn't read a hundred drives again after every change. */
+    private val known = HashMap<String, Known>()
+
+    /** Newest first. A file that can't be read, or holds no path, is left out. Slow the first time; call it from one thread. */
+    fun list(): List<SavedTrip> {
+        val files = files()
+        known.keys.retainAll(files.mapTo(HashSet()) { it.name })
+        return files.mapNotNull { file ->
+            val before = known[file.name]
+            val length = file.length()
+            val modified = file.lastModified()
+            val summary = if (before != null && before.length == length && before.modified == modified) {
+                before.summary
+            } else {
+                summaryOf(file).also { known[file.name] = Known(length, modified, it) }
+            }
+            summary?.let { SavedTrip(file, it) }
         }
-        summary?.let { SavedTrip(file, it) }
+    }
+
+    private fun summaryOf(file: File): TripSummary? = try {
+        Trips.summary(read(file))
+    } catch (_: IOException) {
+        null
     }
 
     /** A new drive's file, after making room by removing the oldest. */

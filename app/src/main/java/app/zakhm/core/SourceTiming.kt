@@ -11,7 +11,9 @@ import kotlin.math.exp
  */
 class SourceTiming(savedLag: Double? = null) {
     private val lags = DoubleArray(LAG_STEPS) { it * LAG_STEP }
-    private val cost = DoubleArray(LAG_STEPS)
+    private val squares = DoubleArray(LAG_STEPS)
+    private val sums = DoubleArray(LAG_STEPS)
+    private var weight = 0.0
     private var excitation = 0.0
     private var lastTime = Double.NaN
     private var lastSpeed = 0.0
@@ -49,7 +51,11 @@ class SourceTiming(savedLag: Double? = null) {
             errors[i] = change - (later - earlier)
         }
         val keep = exp(-dt / MEMORY_SECONDS)
-        for (i in lags.indices) cost[i] = cost[i] * keep + errors[i] * errors[i]
+        for (i in lags.indices) {
+            squares[i] = squares[i] * keep + errors[i] * errors[i]
+            sums[i] = sums[i] * keep + errors[i]
+        }
+        weight = weight * keep + 1.0
         excitation = excitation * keep + abs(change)
         if (excitation >= MIN_EXCITATION) learnedLag = bestLag()
     }
@@ -66,7 +72,11 @@ class SourceTiming(savedLag: Double? = null) {
         excitation,
     )
 
+    /** How much the errors at one delay vary. A constant offset, as from a phone tilted a little, says nothing about delay. */
+    private fun cost(i: Int) = squares[i] - sums[i] * sums[i] / weight
+
     private fun bestLag(): Double {
+        val cost = DoubleArray(LAG_STEPS, ::cost)
         var best = 0
         for (i in cost.indices) if (cost[i] < cost[best]) best = i
         // A parabola through the best point and its neighbours finds the delay between steps.

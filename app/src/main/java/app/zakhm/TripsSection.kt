@@ -18,6 +18,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import java.io.File
 import app.zakhm.core.SpeedInput
 import app.zakhm.core.TripSummary
 import app.zakhm.core.TripText
@@ -39,8 +45,11 @@ private const val METERS_PER_MILE = 1609.344
 private const val KMH_PER_MPS = 3.6
 private const val MPH_PER_MPS = 2.236936
 
-/** How many drives the settings show before "show all". */
+/** How many drives the settings show at first. */
 private const val TRIPS_SHOWN = 3
+
+/** How many more each tap adds: a hundred at once would hold the page up. */
+private const val TRIPS_MORE = 20
 
 /** When a drive began, in the app's language but with the digits used everywhere else in it. */
 internal fun tripTitle(context: Context, summary: TripSummary): String {
@@ -172,9 +181,12 @@ internal fun TripsSection(
     onOpen: (SavedTrip) -> Unit = {},
     /** False where the page already gives the title and hint. */
     withHeading: Boolean = true,
+    /** The drive whose map file is being made; only one is made at a time. */
+    preparing: File? = null,
 ) {
     val context = LocalContext.current
-    var showAll by remember { mutableStateOf(false) }
+    var shown by rememberSaveable { mutableIntStateOf(TRIPS_SHOWN) }
+    var sharing by remember { mutableStateOf<SavedTrip?>(null) }
     var deleting by remember { mutableStateOf<SavedTrip?>(null) }
 
     if (withHeading) {
@@ -183,20 +195,46 @@ internal fun TripsSection(
     }
     if (trips.isEmpty()) Hint(stringResource(R.string.drives_none))
 
-    (if (showAll) trips else trips.take(TRIPS_SHOWN)).forEach { trip ->
+    trips.take(shown).forEachIndexed { index, trip ->
+        if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(PanelEdge))
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(tripTitle(context, trip.summary), color = Primary, fontSize = DashType.Body, fontWeight = FontWeight.SemiBold)
             Text(tripDetails(context, trip.summary, useMph), color = Secondary, fontSize = DashType.Body)
-            CompactButton(stringResource(R.string.drive_open), { onOpen(trip) }, Modifier.fillMaxWidth())
+            val busy = preparing != null
+            CompactButton(
+                stringResource(if (busy && preparing == trip.file) R.string.drive_preparing else R.string.drive_open),
+                { onOpen(trip) },
+                Modifier.fillMaxWidth(),
+                enabled = !busy,
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CompactButton(stringResource(R.string.drive_share, stringResource(R.string.drive_kmz)), { onShare(trip, TripFormat.KMZ) }, Modifier.weight(1f))
-                CompactButton(stringResource(R.string.drive_share, stringResource(R.string.drive_gpx)), { onShare(trip, TripFormat.GPX) }, Modifier.weight(1f))
-                CompactButton(stringResource(R.string.car_delete), { deleting = trip }, Modifier.weight(1f))
+                CompactButton(stringResource(R.string.drive_share_button), { sharing = trip }, Modifier.weight(1f), enabled = !busy)
+                CompactButton(stringResource(R.string.car_delete), { deleting = trip }, Modifier.weight(1f), enabled = !busy)
             }
         }
     }
-    if (!showAll && trips.size > TRIPS_SHOWN) {
-        CompactButton(stringResource(R.string.drives_show_all, trips.size), { showAll = true }, Modifier.fillMaxWidth())
+    if (trips.size > shown) {
+        CompactButton(stringResource(R.string.drives_show_more, (trips.size - shown).toString()), { shown += TRIPS_MORE }, Modifier.fillMaxWidth())
+    }
+
+    sharing?.let { trip ->
+        fun share(format: TripFormat) {
+            sharing = null
+            onShare(trip, format)
+        }
+        AlertDialog(
+            onDismissRequest = { sharing = null },
+            title = { Text(stringResource(R.string.share_trip_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Hint(stringResource(R.string.drive_kmz_hint))
+                    CompactButton(stringResource(R.string.drive_share, stringResource(R.string.drive_kmz)), { share(TripFormat.KMZ) }, Modifier.fillMaxWidth())
+                    Hint(stringResource(R.string.drive_gpx_hint))
+                    CompactButton(stringResource(R.string.drive_share, stringResource(R.string.drive_gpx)), { share(TripFormat.GPX) }, Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = { TextButton(onClick = { sharing = null }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 
     deleting?.let { trip ->

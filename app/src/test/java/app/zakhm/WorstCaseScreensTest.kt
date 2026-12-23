@@ -79,7 +79,7 @@ class WorstCaseScreensTest {
         obdAddress = "00:11:22:33:44:00",
         cars = cars(arabic).take(carCount),
         activeCarId = "c1",
-        carNotice = suggested,
+        notice = suggested,
         unknownCar = CarIdentity("vin:WDD2923591A123456", suggested),
         satellitesUsed = 64,
         recording = true,

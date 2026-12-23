@@ -19,9 +19,9 @@ android {
         applicationId = "app.zakhm"
         minSdk = 26
         targetSdk = 36
-        versionCode = 27
+        versionCode = 28
         val debugBuild = providers.gradleProperty("zakhmDebugBuild").getOrElse("false") == "true"
-        versionName = "1.6.5" + if (debugBuild) "-debug" else ""
+        versionName = "1.6.6" + if (debugBuild) "-debug" else ""
 
         val updateUrl = providers.gradleProperty("zakhmUpdateUrl").getOrElse("")
         buildConfigField("String", "UPDATE_URL", "\"$updateUrl\"")
@@ -44,6 +44,9 @@ android {
 
     buildTypes {
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
     }
@@ -61,6 +64,7 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
+            test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 3)
             test.systemProperty("replayFile", providers.gradleProperty("replayFile").getOrElse(""))
         }
     }

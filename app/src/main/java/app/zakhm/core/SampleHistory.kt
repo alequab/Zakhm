@@ -1,5 +1,7 @@
 package app.zakhm.core
 
+import kotlin.math.sqrt
+
 /** Average of the samples in a time window. */
 class WindowStats(
     val count: Int,
@@ -19,24 +21,37 @@ class WindowStats(
  */
 class SampleHistory(private val capacity: Int = 4096) {
     private val times = DoubleArray(capacity)
-    private val forces = arrayOfNulls<Vec3>(capacity)
-    private val gyros = arrayOfNulls<Vec3>(capacity)
     private val speeds = DoubleArray(capacity)
-    private val calmForces = arrayOfNulls<Vec3>(capacity)
-    private val calmGyros = arrayOfNulls<Vec3>(capacity)
+    private val integrals = DoubleArray(capacity)
+
+    /**
+     * Force, gyro, calm force and calm gyro, three numbers each. Plain numbers, not [Vec3]s:
+     * the stop and hand checks walk hundreds of samples many times a second, and an object
+     * for each step kept the garbage collector busy the whole drive.
+     */
+    private val values = DoubleArray(capacity * STRIDE)
+    private val sums = DoubleArray(STRIDE)
     private var head = 0
     private var size = 0
 
     /** [calmForce] and [calmGyro] have engine vibration filtered out, and are what the deviations measure. */
-    fun add(time: Double, force: Vec3, gyro: Vec3, speed: Double, calmForce: Vec3 = force, calmGyro: Vec3 = gyro) {
+    fun add(time: Double, force: Vec3, gyro: Vec3, speed: Double, calmForce: Vec3 = force, calmGyro: Vec3 = gyro, integral: Double = speed) {
         times[head] = time
-        forces[head] = force
-        gyros[head] = gyro
         speeds[head] = speed
-        calmForces[head] = calmForce
-        calmGyros[head] = calmGyro
+        integrals[head] = integral
+        put(FORCE, force)
+        put(GYRO, gyro)
+        put(CALM_FORCE, calmForce)
+        put(CALM_GYRO, calmGyro)
         head = (head + 1) % capacity
         if (size < capacity) size++
+    }
+
+    private fun put(field: Int, v: Vec3) {
+        val at = head * STRIDE + field
+        values[at] = v.x
+        values[at + 1] = v.y
+        values[at + 2] = v.z
     }
 
     fun clear() {
@@ -47,14 +62,18 @@ class SampleHistory(private val capacity: Int = 4096) {
     private fun indexFromNewest(i: Int) = (head - 1 - i + 2 * capacity) % capacity
 
     /** The stored speed nearest to [time], or null when no sample is that old. */
-    fun speedAt(time: Double): Double? {
-        if (size == 0) return null
+    fun speedAt(time: Double): Double? = nearest(speeds, time)
+
+    /** The same for the plain sum of the forward acceleration; only its changes mean anything. */
+    fun integralAt(time: Double): Double? = nearest(integrals, time)
+
+    private fun nearest(series: DoubleArray, time: Double): Double? {
         for (i in 0 until size) {
             val idx = indexFromNewest(i)
             if (times[idx] <= time) {
-                if (i == 0) return speeds[idx]
+                if (i == 0) return series[idx]
                 val newer = indexFromNewest(i - 1)
-                return if (time - times[idx] < times[newer] - time) speeds[idx] else speeds[newer]
+                return if (time - times[idx] < times[newer] - time) series[idx] else series[newer]
             }
         }
         return null
@@ -63,11 +82,8 @@ class SampleHistory(private val capacity: Int = 4096) {
     /** Statistics for samples with `from <= time <= to`, or null when there are none. */
     fun window(from: Double, to: Double): WindowStats? {
         var n = 0
-        var force = Vec3.ZERO
-        var gyro = Vec3.ZERO
         var speed = 0.0
-        var calmForce = Vec3.ZERO
-        var calmGyro = Vec3.ZERO
+        sums.fill(0.0)
         var oldest = Double.NaN
         var newest = Double.NaN
         for (i in 0 until size) {
@@ -77,19 +93,15 @@ class SampleHistory(private val capacity: Int = 4096) {
             if (t < from) break
             if (n == 0) newest = t
             oldest = t
-            force += forces[idx]!!
-            gyro += gyros[idx]!!
+            val at = idx * STRIDE
+            for (k in 0 until STRIDE) sums[k] += values[at + k]
             speed += speeds[idx]
-            calmForce += calmForces[idx]!!
-            calmGyro += calmGyros[idx]!!
             n++
         }
         if (n == 0) return null
 
-        val meanForce = force * (1.0 / n)
-        val meanGyro = gyro * (1.0 / n)
-        val meanCalmForce = calmForce * (1.0 / n)
-        val meanCalmGyro = calmGyro * (1.0 / n)
+        val share = 1.0 / n
+        for (k in 0 until STRIDE) sums[k] *= share
         var forceVar = 0.0
         var gyroVar = 0.0
         for (i in 0 until size) {
@@ -97,19 +109,35 @@ class SampleHistory(private val capacity: Int = 4096) {
             val t = times[idx]
             if (t > to) continue
             if (t < from) break
-            val df = calmForces[idx]!! - meanCalmForce
-            val dg = calmGyros[idx]!! - meanCalmGyro
-            forceVar += df dot df
-            gyroVar += dg dot dg
+            val at = idx * STRIDE
+            forceVar += squaredDistance(at + CALM_FORCE, CALM_FORCE)
+            gyroVar += squaredDistance(at + CALM_GYRO, CALM_GYRO)
         }
         return WindowStats(
             count = n,
             spanSeconds = newest - oldest,
-            meanForce = meanForce,
-            meanGyro = meanGyro,
+            meanForce = mean(FORCE),
+            meanGyro = mean(GYRO),
             meanSpeed = speed / n,
-            forceStd = kotlin.math.sqrt(forceVar / n),
-            gyroStd = kotlin.math.sqrt(gyroVar / n),
+            forceStd = sqrt(forceVar / n),
+            gyroStd = sqrt(gyroVar / n),
         )
+    }
+
+    private fun mean(field: Int) = Vec3(sums[field], sums[field + 1], sums[field + 2])
+
+    private fun squaredDistance(at: Int, field: Int): Double {
+        val x = values[at] - sums[field]
+        val y = values[at + 1] - sums[field + 1]
+        val z = values[at + 2] - sums[field + 2]
+        return x * x + y * y + z * z
+    }
+
+    private companion object {
+        const val FORCE = 0
+        const val GYRO = 3
+        const val CALM_FORCE = 6
+        const val CALM_GYRO = 9
+        const val STRIDE = 12
     }
 }

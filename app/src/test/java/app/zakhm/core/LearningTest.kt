@@ -224,4 +224,23 @@ class LearningTest {
         assertEquals(0.5, engine.learnedCar().carLag!!, 1e-9)
         assertEquals(0.98, engine.learnedCar().carScale!!, 1e-9)
     }
+
+    /** A recorded drive played back has to treat the car's speed as the car's, not as GPS. */
+    @Test
+    fun aReplayedCarSpeedCountsAsTheCars() {
+        val lines = buildList {
+            add(DriveLog.HEADER)
+            for (i in 0..400) {
+                val nanos = 1_000_000_000L + i * 5_000_000L
+                add(DriveLog.gyro(nanos, 0f, 0f, 0f))
+                add(DriveLog.accel(nanos, 0f, 0f, 9.8f))
+                if (i % 40 == 0) add(DriveLog.car(nanos, 15f, 0.3f))
+            }
+            add(DriveLog.gps(3_000_000_000L, 20f, 0.3f, 4f))
+        }
+        DriveLog.replay(lines.joinToString("\n").reader().buffered(), engine)
+        // GPS is only compared while the car answers, so its 20 m/s must not show.
+        assertEquals(15.0, engine.snapshot().speedMps!!, 0.5)
+        assertEquals(15.0, engine.lastGpsCheck!!.carSpeed!!, 0.5)
+    }
 }

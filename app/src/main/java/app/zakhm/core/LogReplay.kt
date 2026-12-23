@@ -49,6 +49,7 @@ object DriveLog {
                         speed = p[2].toDouble(),
                         speedAccuracy = p[3].toDouble(),
                         horizontalAccuracy = null,
+                        source = FixSource.CAR,
                     ),
                 )
                 else -> return@forEachLine

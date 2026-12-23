@@ -164,7 +164,12 @@ object Updater {
             .setPeriodic(CHECK_INTERVAL_MS)
             .setPersisted(true)
             .build()
-        scheduler.schedule(job)
+        try {
+            scheduler.schedule(job)
+        } catch (e: RuntimeException) {
+            // Missing the background check is fine: the app also looks each time it opens. Not opening isn't.
+            DebugLog.log("UPDATE", "could not schedule the check: ${e.message}")
+        }
     }
 
     /** Tells the user about a release, once per version. */

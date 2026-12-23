@@ -84,10 +84,15 @@ class ScreenRenderTest {
 
     private val actions = actionsWith()
 
-    private fun actionsWith(enableBluetooth: () -> Unit = {}, toggleRecording: () -> Unit = {}) = ScreenActions(
+    private fun actionsWith(
+        enableBluetooth: () -> Unit = {},
+        toggleRecording: () -> Unit = {},
+        resetPeaks: () -> Unit = {},
+        openLocationSettings: () -> Unit = {},
+    ) = ScreenActions(
         requestPermission = {},
         calibrate = {},
-        resetPeaks = {},
+        resetPeaks = resetPeaks,
         setUseMph = {},
         setRotation = {},
         setLanguage = {},
@@ -109,6 +114,7 @@ class ScreenRenderTest {
         startUpdate = {},
         dismissUpdate = {},
         enableBluetooth = enableBluetooth,
+        openLocationSettings = openLocationSettings,
     )
 
     private fun show(state: TelemetryUiState, screenSettings: ScreenSettings = settings) {
@@ -531,12 +537,12 @@ class ScreenRenderTest {
     @Test
     fun savedDrives() {
         showDrives(listOf(trip("a", 12, 8_400.0), trip("b", 95, 121_300.0), trip("c", 4, 900.0), trip("d", 30, 22_000.0)))
-        compose.onNodeWithText("Show all (4)").assertExists()
+        compose.onNodeWithText("Show more (1 left)").assertExists()
         compose.onAllNodes(hasText("Open on map")).assertCountEquals(3)
-        compose.onAllNodes(hasText("Share KMZ")).assertCountEquals(3)
+        compose.onAllNodes(hasText("Share")).assertCountEquals(3)
         save("drives")
-        compose.onNodeWithText("Show all (4)").performClick()
-        compose.onNodeWithText("Show all (4)").assertDoesNotExist()
+        compose.onNodeWithText("Show more (1 left)").performClick()
+        compose.onNodeWithText("Show more", substring = true).assertDoesNotExist()
         compose.onNodeWithText("1 h 35 min · 121.3 km · top 113 km/h · 0.62 G").assertExists()
     }
 
@@ -545,6 +551,106 @@ class ScreenRenderTest {
     fun savedDrivesArabic() {
         showDrives(listOf(trip("a", 12, 8_400.0)))
         save("drives-ar")
+    }
+
+    /** `%d` in a string takes the language's own digits, beside the Western ones used everywhere else. */
+    @Test
+    @Config(qualifiers = "ar-rEG-w393dp-h851dp-port-xxhdpi")
+    fun arabicKeepsOneKindOfDigits() {
+        show(state(snapshot = driving.copy(calibration = CalibrationState.LEARNING_FORWARD, learningProgress = 0.4, longitudinalG = null, lateralG = null)).copy(selectedInput = SpeedInput.PHONE, activeInput = SpeedInput.PHONE))
+        compose.onNodeWithText("40%", substring = true).assertExists()
+        compose.onNodeWithText("الأقمار: 18", substring = true).assertExists()
+        save("portrait-ar-learning")
+    }
+
+    @Test
+    fun sharingADriveAsksWhichFile() {
+        var shared: TripFormat? = null
+        compose.setContent {
+            DashTheme(CarTheme.DEFAULT) {
+                Column { TripsSection(listOf(trip("a", 12, 8_400.0)), useMph = false, onShare = { _, format -> shared = format }, onDelete = {}) }
+            }
+        }
+        compose.onNodeWithText("Share").performClick()
+        compose.onNodeWithText("Share GPX").performClick()
+        assertEquals(TripFormat.GPX, shared)
+        compose.onNodeWithText("Share KMZ").assertDoesNotExist()
+    }
+
+    /** Making a long drive's file takes seconds: it says so, and nothing can be started twice. */
+    @Test
+    fun aDriveBeingPreparedCannotBeOpenedAgain() {
+        val drive = trip("a", 12, 8_400.0)
+        var opened = 0
+        compose.setContent {
+            DashTheme(CarTheme.DEFAULT) {
+                Column { TripsSection(listOf(drive), useMph = false, onShare = { _, _ -> }, onDelete = {}, onOpen = { opened++ }, preparing = drive.file) }
+            }
+        }
+        compose.onNodeWithText("Preparing the map file…").performClick()
+        assertEquals(0, opened)
+    }
+
+    @Test
+    fun theCarsNameAndTheStatusOpenTheirOwnPages() {
+        show(state())
+        compose.onNode(hasClickLabel("Your cars")).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Add car").assertExists()
+        // Straight back to the dashboard, not through the list.
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("KM/H").assertExists()
+        compose.onNode(hasClickLabel("Speed source")).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Android Auto").assertExists()
+    }
+
+    @Test
+    fun resettingThePeaksAsksFirst() {
+        var resets = 0
+        compose.setContent { TelemetryScreen(state(), UpdateState.None, true, settings, actionsWith(resetPeaks = { resets++ })) }
+        compose.onNode(hasClickLabel("Reset peaks")).performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(0, resets)
+        compose.onNode(hasClickLabel("Reset peaks")).performClick()
+        compose.onNodeWithText("Reset peaks").performClick()
+        assertEquals(1, resets)
+    }
+
+    /** A recording that fails from the dashboard has to say so there, in full screen too. */
+    @Test
+    fun aFailedRecordingIsSaidOnTheDashboard() {
+        val failed = state().copy(notice = "Could not start recording", noticeIsError = true)
+        var focus by mutableStateOf<Focus?>(null)
+        compose.setContent { androidx.compose.runtime.key(focus) { TelemetryScreen(failed, UpdateState.None, true, settings, actions, startFocus = focus) } }
+        compose.onNodeWithText("Could not start recording").assertIsDisplayed()
+        save("dashboard-notice")
+        focus = Focus.SPEED
+        compose.waitForIdle()
+        compose.onNodeWithText("Could not start recording").assertIsDisplayed()
+    }
+
+    @Test
+    fun askingForLocation() {
+        compose.setContent { TelemetryScreen(state(), UpdateState.None, false, settings, actions) }
+        compose.onNodeWithText("Allow precise location").assertIsDisplayed()
+        save("permission")
+    }
+
+    @Test
+    fun locationOffOffersToTurnItOn() {
+        var asked = false
+        compose.setContent {
+            DashTheme(CarTheme.DEFAULT) {
+                Box(Modifier.fillMaxSize().background(Background).padding(12.dp)) {
+                    SettingsScreen(state().copy(gpsEnabled = false), settings, actionsWith(openLocationSettings = { asked = true }), onClose = {}, startPage = "SOURCE")
+                }
+            }
+        }
+        compose.onNodeWithText("Turn on location").performClick()
+        assertTrue(asked)
+        save("settings-location-off")
     }
 
     @Test

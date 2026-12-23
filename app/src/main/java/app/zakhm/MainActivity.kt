@@ -40,6 +40,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 
 import app.zakhm.core.UpdateChannel
@@ -50,6 +51,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -172,6 +174,9 @@ class MainActivity : ComponentActivity() {
     private var updateChannel by mutableStateOf(UpdateChannel.STABLE)
     private var hasDebugKey by mutableStateOf(false)
 
+    /** The drive whose map file is being made. A long one takes seconds, and one at a time is enough. */
+    private var preparingTrip by mutableStateOf<File?>(null)
+
     private val preferences by lazy { getSharedPreferences("settings", Context.MODE_PRIVATE) }
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -244,7 +249,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             // The dashboard redraws many times a second, and none of this changes with it.
-            val settings = remember(useMph, rotation, pairedDevices, scannedDevices, scanning, needsBluetoothPermission, chosenLanguage, gView, gRange, gStyle, bluetoothOff, driveMode, updateChannel, hasDebugKey, debugKeyRefused) {
+            val settings = remember(useMph, rotation, pairedDevices, scannedDevices, scanning, needsBluetoothPermission, chosenLanguage, gView, gRange, gStyle, bluetoothOff, driveMode, updateChannel, hasDebugKey, debugKeyRefused, preparingTrip) {
                 ScreenSettings(
                     useMph = useMph,
                     rotation = rotation,
@@ -261,6 +266,7 @@ class MainActivity : ComponentActivity() {
                     updateChannel = updateChannel,
                     needsDebugKey = updateChannel == UpdateChannel.DEBUG && (!hasDebugKey || debugKeyRefused),
                     debugKeyRefused = debugKeyRefused,
+                    preparingTrip = preparingTrip,
                     thisBuild = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                 )
             }
@@ -283,6 +289,7 @@ class MainActivity : ComponentActivity() {
             selectObdDevice = { controller.selectObdDevice(it) },
             requestBluetooth = ::requestBluetooth,
             enableBluetooth = ::enableBluetooth,
+            openLocationSettings = ::openLocationSettings,
             scanForAdapters = ::scanForAdapters,
             toggleObdConnection = { controller.toggleObdConnection() },
             selectCar = { controller.selectCar(it) },
@@ -332,7 +339,6 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         hasPermission = checkPermission()
         if (hasPermission) viewModel.controller.start()
-        refreshObdDevices()
     }
 
     override fun onStop() {
@@ -368,6 +374,14 @@ class MainActivity : ComponentActivity() {
         if (preferences.getBoolean(KEY_ASKED_NOTIFICATIONS, false)) return
         preferences.edit().putBoolean(KEY_ASKED_NOTIFICATIONS, true).apply()
         permissionRequest.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+    }
+
+    private fun openLocationSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+        } catch (_: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
     }
 
     private fun hasBluetoothPermission() =
@@ -531,18 +545,31 @@ class MainActivity : ComponentActivity() {
 
     private fun openedTrips(): Set<String> = preferences.getStringSet(KEY_OPENED_TRIPS, null).orEmpty()
 
-    private fun sendToMap(trip: SavedTrip, fresh: Boolean) {
+    /** Makes the drive's map file off the screen's thread, then hands it to [use]. */
+    private fun withExport(trip: SavedTrip, format: TripFormat, fresh: Boolean = false, use: (Uri) -> Unit) {
+        if (preparingTrip != null) return
+        preparingTrip = trip.file
+        lifecycleScope.launch {
+            try {
+                use(withContext(Dispatchers.IO) { exportTrip(trip, format, fresh) })
+            } catch (_: IOException) {
+                Toast.makeText(this@MainActivity, R.string.drive_export_error, Toast.LENGTH_LONG).show()
+            } finally {
+                preparingTrip = null
+            }
+        }
+    }
+
+    private fun sendToMap(trip: SavedTrip, fresh: Boolean) = withExport(trip, TripFormat.KMZ, fresh) { uri ->
+        val open = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, TripFormat.KMZ.mime)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         try {
-            val open = Intent(Intent.ACTION_VIEW)
-                .setDataAndType(exportTrip(trip, TripFormat.KMZ, fresh), TripFormat.KMZ.mime)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             startActivity(open)
             preferences.edit().putStringSet(KEY_OPENED_TRIPS, openedTrips() + trip.file.name).apply()
         } catch (_: ActivityNotFoundException) {
             // Google Maps doesn't open these files, so many phones have nothing that does.
             Toast.makeText(this, R.string.drive_no_map_app, Toast.LENGTH_LONG).show()
-        } catch (_: IOException) {
-            Toast.makeText(this, R.string.drive_export_error, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -556,19 +583,14 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Offers the drive's map file to other apps, to send or save it. */
-    private fun shareTrip(trip: SavedTrip, format: TripFormat) {
-        try {
-            val uri = exportTrip(trip, format)
-            val send = Intent(Intent.ACTION_SEND)
-                .setType(format.mime)
-                .putExtra(Intent.EXTRA_STREAM, uri)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            // Without this the share sheet itself may not read the file, and shows no name for it.
-            send.clipData = ClipData.newRawUri(null, uri)
-            startActivity(Intent.createChooser(send, getString(R.string.share_trip_title)))
-        } catch (_: IOException) {
-            Toast.makeText(this, R.string.drive_export_error, Toast.LENGTH_LONG).show()
-        }
+    private fun shareTrip(trip: SavedTrip, format: TripFormat) = withExport(trip, format) { uri ->
+        val send = Intent(Intent.ACTION_SEND)
+            .setType(format.mime)
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // Without this the share sheet itself may not read the file, and shows no name for it.
+        send.clipData = ClipData.newRawUri(null, uri)
+        startActivity(Intent.createChooser(send, getString(R.string.share_trip_title)))
     }
 
     /**

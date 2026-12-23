@@ -101,13 +101,13 @@
 
 **حفظ رحلة وفتحها على الخريطة:**
 
-1. افتح الإعدادات ثم **الرحلات** واضغط **تسجيل الرحلة**، وأبقِ التطبيق مفتوحًا على الشاشة أثناء القيادة.
-2. اضغط **إيقاف التسجيل** عند الوصول، فتظهر الرحلة في **الرحلات المحفوظة**.
+1. اضغط النقطة الحمراء في أعلى الشاشة، وأبقِ التطبيق مفتوحًا على الشاشة أثناء القيادة، فمغادرته تنهي التسجيل.
+2. اضغطها مرة أخرى عند الوصول، فتظهر الرحلة في الإعدادات ثم **الرحلات**.
 3. اضغط **فتح على الخريطة** لتراها في Google Earth، ويجب أن يكون مثبّتًا على الهاتف. لا يفتح تطبيق خرائط Google هذه الملفات.
 4. اضغط أي علامة لترى بطاقتها، مثل زمن الانطلاق من 0 إلى 100 أو مسافة الفرملة أو مدة التوقف. وتجد كل طبقة في قائمة الرحلة في Google Earth: **الانطلاقات** و**التوقفات** و**علامات المسافة** و**الاتجاه** و**انقطاع إشارة GPS** و**GPS ضعيف**.
 5. لرؤية جدار السرعة، فعّل **جدار السرعة (ثلاثي الأبعاد)** من قائمة الرحلة ثم أمل العرض. ولتلوين المسار حسب قوة G، فعّل **المسار حسب قوة G**. وللتحليق مع الرحلة، شغّل **التحليق مع الرحلة**.
 
-يحفظ Google Earth كل رحلة يفتحها، فإذا فتحت الرحلة نفسها مرة ثانية يسألك زخم: فتح Google Earth لتجدها في قائمته، أو إرسال نسخة جديدة. ولإرسال الملف إلى حاسوب أو تطبيق خرائط آخر، استخدم **مشاركة KMZ** أو **مشاركة GPX**. يحمل ملف KMZ رموزه ودليل ألوانه في داخله، فتظهر دون إنترنت.
+يحفظ Google Earth كل رحلة يفتحها، فإذا فتحت الرحلة نفسها مرة ثانية يسألك زخم: فتح Google Earth لتجدها في قائمته، أو إرسال نسخة جديدة. ولإرسال الملف إلى حاسوب أو تطبيق خرائط آخر، اضغط **مشاركة** ثم اختر KMZ أو GPX. يحمل ملف KMZ رموزه ودليل ألوانه في داخله، فتظهر دون إنترنت.
 
 ### كيف يعمل
 
@@ -280,13 +280,13 @@ To change the colours, open settings, then **Car**, then **Theme**.
 
 **Saving a drive and opening it on a map:**
 
-1. Open settings, then **Drives**, and tap **Record drive**. Keep the app open on screen while you drive.
-2. Tap **Stop recording** when you arrive. The drive appears under **Saved drives**.
+1. Tap the red dot at the top of the screen. Keep the app open on screen while you drive: leaving it ends the recording.
+2. Tap it again when you arrive. The drive appears in settings, under **Drives**.
 3. Tap **Open on map** to see it in Google Earth, which must be installed on the phone. Google Maps can't open these files.
 4. Tap any marker to see its card, such as a 0–100 time, a braking distance or how long a stop was. Each layer is in the drive's list in Google Earth: **Launches**, **Stops**, **Distance posts**, **Direction**, **GPS signal lost** and **Weak GPS**.
 5. To see the speed wall, turn on **Speed wall (3D)** in the drive's list, then tilt the view. To colour the path by G-force, turn on **Path by G-force**. To fly along the drive, play **Fly along the drive**.
 
-Google Earth keeps every drive it opens, so opening the same drive a second time asks whether to open Google Earth and find it in its list, or send a new copy. To send the file to a computer or another map app, use **Share KMZ** or **Share GPX**. A KMZ carries its own icons and colour legend, so they show without internet.
+Google Earth keeps every drive it opens, so opening the same drive a second time asks whether to open Google Earth and find it in its list, or send a new copy. To send the file to a computer or another map app, tap **Share**, then choose KMZ or GPX. A KMZ carries its own icons and colour legend, so they show without internet.
 
 ### How it works
 

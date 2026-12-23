@@ -6,14 +6,14 @@
     <string name="update_install">Update</string>
     <string name="update_later">Later</string>
     <string name="update_retry">Try again</string>
-    <string name="update_downloading">Downloading %1$s: %2$d%%</string>
+    <string name="update_downloading">Downloading %1$s: %2$s%%</string>
     <string name="update_installing">Installing %1$s. Confirm on the next screen</string>
     <string name="update_permission">Allow installs for this app, then tap Update</string>
     <string name="update_failed">Couldn\'t download the update</string>
     <string name="update_install_failed">The update wasn\'t installed</string>
     <string name="update_channel">Updates</string>
 
-    <string name="location_rationale">%1$s needs precise location to read speed from GPS. Your location is never saved or sent anywhere.</string>
+    <string name="location_rationale">%1$s needs precise location to read speed from GPS. It keeps where you drove only when you record a drive, on this phone, until you share it.</string>
     <string name="location_allow">Allow precise location</string>
     <string name="settings">Settings</string>
 
@@ -36,10 +36,10 @@
     <string name="status_gps_lost">GPS lost: speed is an estimate</string>
     <string name="status_gps">GPS</string>
     <string name="status_accuracy">±%1$s %2$s</string>
-    <string name="status_satellites">Satellites: %1$d</string>
+    <string name="status_satellites">Satellites: %1$s</string>
 
     <string name="calibrate_stop">Finding the phone\'s angle. Keep it still, or just start driving</string>
-    <string name="calibrate_learning">Just drive normally: speed up, brake and turn. Learning %1$d%%</string>
+    <string name="calibrate_learning">Just drive normally: speed up, brake and turn. Learning %1$s%%</string>
     <string name="calibrating">Calibrating</string>
     <string name="phone_in_hand">Phone in hand. G-force paused</string>
 
@@ -167,7 +167,7 @@
     <string name="group_g">G-force</string>
     <string name="group_drives">Drives</string>
     <string name="back">Back</string>
-    <string name="drives_count">%1$d saved</string>
+    <string name="drives_count">%1$s saved</string>
     <string name="drives_recording">Recording…</string>
     <string name="tools_summary">Calibrate, reset peaks</string>
     <string name="tools_hint">Calibrate makes the app learn the phone\'s position again; it normally does this by itself. Reset peaks clears the highest G values for this car.</string>
@@ -179,14 +179,13 @@
     <string name="debug_key_label">Debug key</string>
     <string name="debug_key_refused">The update server refused this key.</string>
     <string name="guide_step_mount">Fix the phone in a mount. Any angle works, as long as it doesn\'t move.</string>
-    <string name="guide_step_source">Choose where speed comes from under Speed source. Phone GPS needs nothing extra.</string>
+    <string name="guide_step_source">Tap the line under the car\'s name to choose where speed comes from. Phone GPS needs nothing extra.</string>
     <string name="guide_step_drive">Drive. Speed shows straight away. G-force appears after the app has felt the car speed up, brake and turn, usually within half a minute.</string>
     <string name="guide_step_focus">Tap the speed gauge or the G circle to fill the screen with it. Tap again to see both.</string>
-    <string name="guide_step_record">To keep a drive, open Drives and tap Record drive, then stop when you arrive. Then tap Open on map under Saved drives to see it in Google Earth.</string>
+    <string name="guide_step_record">To keep a drive, tap the red dot at the top, and tap it again when you arrive. Keep the app open meanwhile: leaving it ends the recording. Then open Drives and tap Open on map to see it in Google Earth.</string>
     <string name="guide_note">If you pick up or move the phone, G-force pauses and comes back by itself.</string>
-    <string name="drives_hint">Open on map shows a drive in Google Earth, which must be installed: tap the arrows along the path for the speed and G-force at each spot. Share KMZ or GPX sends it to a computer or another map app. Drives stay on this phone until you share one.</string>
+    <string name="drives_hint">Open on map shows a drive in Google Earth, which must be installed: tap the arrows along the path for the speed and G-force at each spot. Share sends it to a computer or another map app. Drives stay on this phone until you share one.</string>
     <string name="drives_none">No drives yet.</string>
-    <string name="drives_show_all">Show all (%1$d)</string>
     <string name="drive_kmz" translatable="false">KMZ</string>
     <string name="drive_open">Open on map</string>
     <string name="drive_in_earth_title">Already in Google Earth</string>
@@ -278,4 +277,20 @@
     <string name="focus_full">Show full screen</string>
     <string name="focus_back">Show both again</string>
     <string name="focus_hint">Tap the speed gauge or the G circle to fill the screen with it. Tap again, or go back, to see both.</string>
+
+    <string name="location_title">See your speed and G-force</string>
+    <string name="location_off_hint">Location is off on this phone, so GPS can\'t give a speed.</string>
+    <string name="location_turn_on">Turn on location</string>
+    <string name="notice_drive_saved">Drive saved</string>
+    <string name="notice_drive_empty">No GPS position came in, so there is no drive to show</string>
+    <string name="notice_recording_left">Recording stopped when you left the app</string>
+    <string name="reset_peaks_title">Reset peaks?</string>
+    <string name="reset_peaks_body">The highest G values saved for this car will be cleared. This can\'t be undone.</string>
+    <string name="peaks_reset_done">Peaks cleared.</string>
+    <string name="calibrate_started">Calibration started again. Drive normally and G-force comes back by itself.</string>
+    <string name="drive_preparing">Preparing the map file…</string>
+    <string name="drive_share_button">Share</string>
+    <string name="drive_kmz_hint">For Google Earth and Google My Maps, with colours, markers and G-force.</string>
+    <string name="drive_gpx_hint">Plainer, for almost any other map app.</string>
+    <string name="drives_show_more">Show more (%1$s left)</string>
 </resources>
