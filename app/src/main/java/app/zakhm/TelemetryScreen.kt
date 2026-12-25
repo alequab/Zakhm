@@ -9,18 +9,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -36,14 +32,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,9 +55,12 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -84,6 +78,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -159,6 +154,10 @@ data class ScreenSettings(
     val thisBuild: String = "",
     /** The drive whose map file is being made right now. */
     val preparingTrip: File? = null,
+    /** File names of the drives Google Earth already holds; it won't open the same one twice. */
+    val openedInEarth: Set<String> = emptySet(),
+    /** Why the last export didn't work, until the next one is tried. */
+    @StringRes val exportNotice: Int? = null,
 )
 
 /** The zoom choices for the G circle; road cars rarely pass 1 G. */
@@ -197,7 +196,13 @@ class ScreenActions(
     val unlinkCarBluetooth: () -> Unit = {},
     val shareTrip: (SavedTrip, TripFormat) -> Unit = { _, _ -> },
     val deleteTrip: (SavedTrip) -> Unit = {},
-    val openTrip: (SavedTrip) -> Unit = {},
+    /** The last value asks for a new copy, for a drive Google Earth already holds. */
+    val openInEarth: (SavedTrip, Boolean) -> Unit = { _, _ -> },
+    val openEarthApp: () -> Unit = {},
+    val openInGoogleMaps: (SavedTrip) -> Unit = {},
+    val openInMapApp: (SavedTrip) -> Unit = {},
+    /** The export page was left, and what it said about the last export with it. */
+    val forgetExportNotice: () -> Unit = {},
     /** Asks Android to switch Bluetooth on, which the person confirms. */
     val enableBluetooth: () -> Unit = {},
     val openLocationSettings: () -> Unit = {},
@@ -208,31 +213,11 @@ class ScreenActions(
 
 
 /** Equal-width digits, so numbers don't jitter sideways as they change. */
-internal val TabularDigits = TextStyle(fontFeatureSettings = "tnum")
-
-internal val PanelShape = RoundedCornerShape(18.dp)
+internal val TabularDigits = TextStyle(fontFeatureSettings = "tnum", letterSpacing = 0.sp)
 
 internal fun recordingTime(seconds: Long): String =
     if (seconds < 3600) "%d:%02d".format(Locale.US, seconds / 60, seconds % 60)
     else "%d:%02d:%02d".format(Locale.US, seconds / 3600, seconds / 60 % 60, seconds % 60)
-
-/**
- * The text sizes for everything that isn't an instrument's own number, on Material's
- * scale, so the same role is the same size on every screen.
- */
-internal object DashType {
-    /** Captions around the instruments, section titles, and anything read at a glance. */
-    val Label = 12.sp
-
-    /** Status, hints and controls. */
-    val Body = 14.sp
-
-    /** A settings row's name. */
-    val Item = 16.sp
-
-    /** A page's title in its top bar. */
-    val Title = 20.sp
-}
 
 /** How long drive mode waits after the last touch before it hides all but the readings. */
 private const val DRIVE_MODE_IDLE_MS = 20_000L
@@ -243,23 +228,24 @@ private const val FOCUS_FADE_IN_MS = 180
 /** How many font sizes wide three bold tabular digits are, with a little room spare. */
 private const val BIG_SPEED_DIGIT_WIDTHS = 1.85f
 
-/** The speed dial's share of the height in portrait, against 1 for the G circle. */
-private const val PORTRAIT_DIAL_WEIGHT = 0.8f
+/** The speed dial's share of the height in portrait, against 1 for the G meter with its peaks. */
+private const val PORTRAIT_DIAL_WEIGHT = 0.72f
 
-/** Half a meter label's height, so the outer ring passes through the labels' middle. */
-private val METER_LABEL_INSET = 8.dp
-private const val HIGH_G = 0.6
+private val PEAKS_HEIGHT = 52.dp
+private val PEAKS_WIDTH = 84.dp
+private val RAIL_WIDTH = 84.dp
+internal const val HIGH_G = 0.6
 private const val TRAIL_POINTS = 40
 private const val GAUGE_START_DEGREES = 135f
 private const val GAUGE_SWEEP_DEGREES = 270f
 private const val MAX_INSTRUMENT_FONT_SCALE = 1.25f
 internal val NoReadings = TelemetrySnapshot()
 
-/** How much of the gauge's square its arc reaches down to, including the arc's glow. */
-private const val GAUGE_DRAWN_HEIGHT = 0.88f
+/** How much of the gauge's square its arc reaches down to. */
+private const val GAUGE_DRAWN_HEIGHT = 0.87f
 
-@Composable
-internal fun Modifier.panel() = background(Panel, PanelShape).border(1.dp, PanelEdge, PanelShape)
+/** How faint the filled arc begins; it is at its full colour where the speed is. */
+private const val GAUGE_FADE = 0.35f
 
 /** Letter spacing for small labels. Arabic letters must stay joined, so it gets none. */
 @Composable
@@ -280,6 +266,7 @@ fun TelemetryScreen(
     actions: ScreenActions,
     /** An instrument to start with full screen, for previews and tests. */
     startFocus: Focus? = null,
+    startScreen: Screen = Screen.DASHBOARD,
 ) {
     val theme = state.cars.firstOrNull { it.id == state.activeCarId }?.theme ?: CarTheme.DEFAULT
     DashTheme(theme) {
@@ -294,17 +281,17 @@ fun TelemetryScreen(
             }
             onDispose {}
         }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Background)
-                .safeDrawingPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            Column {
+        Box(Modifier.fillMaxSize().background(Background)) {
+            var screen by rememberSaveable { mutableStateOf(startScreen) }
+            if (hasPermission && screen == Screen.MAP) {
+                // The map runs to the edges of the screen, so it keeps clear of the system bars by itself.
+                MapScreen(state, settings, actions, onClose = { screen = Screen.DASHBOARD })
+                return@Box
+            }
+            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
                 if (update != UpdateState.None) UpdateBanner(update, actions)
                 if (hasPermission) {
-                    Dashboard(state, settings, actions, startFocus)
+                    Dashboard(state, settings, actions, startFocus, onOpenMap = { screen = Screen.MAP })
                 } else {
                     PermissionPrompt(actions.requestPermission)
                 }
@@ -312,6 +299,9 @@ fun TelemetryScreen(
         }
     }
 }
+
+/** What fills the screen. Settings open over the dashboard, and come back to it. */
+enum class Screen { DASHBOARD, MAP }
 
 @Composable
 private fun UpdateBanner(state: UpdateState, actions: ScreenActions) {
@@ -324,29 +314,35 @@ private fun UpdateBanner(state: UpdateState, actions: ScreenActions) {
         else -> stringResource(R.string.update_available, version)
     }
     val busy = state is UpdateState.Downloading || state is UpdateState.Installing
-    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                message,
-                Modifier.weight(1f),
-                color = if (state is UpdateState.Failed) Alert else Accent,
-                fontSize = DashType.Body,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!busy) {
-                val action = if (state is UpdateState.Failed) R.string.update_retry else R.string.update_install
-                CompactButton(stringResource(action), actions.startUpdate)
-                CompactButton(stringResource(R.string.update_later), actions.dismissUpdate)
+    val notes = state.update?.notes.orEmpty()
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).panel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            DashIconImage(DashIcon.UPDATE, if (state is UpdateState.Failed) Alert else Accent)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    message,
+                    color = if (state is UpdateState.Failed) Alert else Primary,
+                    style = DashText.Body,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (state is UpdateState.Available && notes.isNotBlank()) {
+                    Text(notes, color = Secondary, style = DashText.Label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
-        val notes = state.update?.notes.orEmpty()
-        if (state is UpdateState.Available && notes.isNotBlank()) {
-            Text(notes, color = Secondary, fontSize = DashType.Label, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        if (state is UpdateState.Downloading) {
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(LocalDash.current.track)) {
+                Box(Modifier.fillMaxWidth(state.percent.coerceIn(0, 100) / 100f).fillMaxHeight().background(Accent))
+            }
+        }
+        if (!busy) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DashButton(stringResource(R.string.update_later), actions.dismissUpdate, Modifier.weight(1f))
+                val action = if (state is UpdateState.Failed) R.string.update_retry else R.string.update_install
+                DashButton(stringResource(action), actions.startUpdate, Modifier.weight(1f), ButtonKind.PRIMARY)
+            }
         }
     }
 }
@@ -358,15 +354,14 @@ private fun PermissionPrompt(onRequest: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(72.dp).background(Accent.copy(alpha = ICON_WELL_ALPHA), CircleShape), contentAlignment = Alignment.Center) {
-            SettingsIconImage(SettingsIcon.SOURCE, Accent, Modifier.size(36.dp))
+        Box(Modifier.size(80.dp).background(Accent.copy(alpha = ICON_WELL_ALPHA), CircleShape), contentAlignment = Alignment.Center) {
+            DashIconImage(DashIcon.SOURCE, Accent, Modifier.size(40.dp))
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
         Text(
             stringResource(R.string.location_title),
             color = Primary,
-            fontSize = DashType.Title,
-            fontWeight = FontWeight.SemiBold,
+            style = DashText.Title,
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() },
         )
@@ -374,12 +369,12 @@ private fun PermissionPrompt(onRequest: () -> Unit) {
         Text(
             stringResource(R.string.location_rationale, stringResource(R.string.app_name)),
             color = Secondary,
-            fontSize = DashType.Item,
+            style = DashText.Item.copy(lineBreak = LineBreak.Heading),
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(max = 420.dp).padding(horizontal = 12.dp),
         )
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = onRequest, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.location_allow)) }
+        Spacer(Modifier.height(28.dp))
+        DashButton(stringResource(R.string.location_allow), onRequest, Modifier.widthIn(min = 240.dp), ButtonKind.PRIMARY)
     }
 }
 
@@ -387,7 +382,7 @@ private fun PermissionPrompt(onRequest: () -> Unit) {
 enum class Focus { SPEED, G }
 
 @Composable
-private fun Dashboard(state: TelemetryUiState, settings: ScreenSettings, actions: ScreenActions, startFocus: Focus? = null) {
+private fun Dashboard(state: TelemetryUiState, settings: ScreenSettings, actions: ScreenActions, startFocus: Focus?, onOpenMap: () -> Unit) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     // Opened from the car's name or the status line, settings start on that page and Back returns here.
     var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
@@ -456,71 +451,75 @@ private fun Dashboard(state: TelemetryUiState, settings: ScreenSettings, actions
     ) {
         val landscape = maxWidth > maxHeight
         // The best peaks are for after the drive, so the clean view leaves them out.
-        val showPeaks = !clean
-        val askReset = { askResetPeaks = true }
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Full screen and the clean view give the header's room to the instruments, but keep
-            // the status line and the record button.
-            val (statusText, statusColor) = speedStatus(state, settings.useMph)
-            val shownNotice = state.notice?.let { Notice(it, state.noticeIsError) }
-            // Only what each part shows is handed to it, so the readings, which change 20 times a
-            // second, don't redraw the parts that don't.
-            if (focus == null && !clean) {
-                Header(
-                    car = state.cars.firstOrNull { it.id == state.activeCarId }?.let { carName(it) }.orEmpty(),
-                    notice = shownNotice,
-                    status = statusText,
-                    statusColor = statusColor,
-                    recording = state.recording,
-                    recordingSeconds = state.recordingSeconds,
-                    driveMode = settings.driveMode,
-                    onToggleRecording = actions.toggleRecording,
-                    onToggleDriveMode = if (settings.driveMode) ({ actions.setDriveMode(false) }) else enterDriveMode,
-                    onOpenSettings = openSettings,
-                )
-            } else {
-                FocusStatus(shownNotice, statusText, statusColor, state.recording, state.recordingSeconds, actions.toggleRecording)
-            }
-            // A short fade through, so the change of view reads as one move. Android's
-            // "remove animations" setting turns it into a cut.
-            AnimatedContent(
-                targetState = focus,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                transitionSpec = {
-                    fadeIn(tween(FOCUS_FADE_IN_MS, delayMillis = FOCUS_FADE_OUT_MS)) togetherWith fadeOut(tween(FOCUS_FADE_OUT_MS))
-                },
-                label = "focus",
-            ) { shown ->
-                val gap = Arrangement.spacedBy(8.dp)
-                when {
-                    shown == Focus.SPEED ->
-                        BigSpeed(s, settings.useMph, Modifier.fillMaxSize().then(tapToFocus(Focus.SPEED)))
-                    shown == Focus.G && landscape ->
-                        Row(Modifier.fillMaxSize(), horizontalArrangement = gap) {
-                            GMeter(s, settings.gView, settings.gRange, settings.gStyle, Modifier.weight(1f).fillMaxHeight().then(tapToFocus(Focus.G)), large = true)
-                            if (showPeaks) PeakColumn(s.peaks, askReset, Modifier.width(92.dp).fillMaxHeight())
-                        }
-                    shown == Focus.G ->
-                        Column(Modifier.fillMaxSize(), verticalArrangement = gap) {
-                            GMeter(s, settings.gView, settings.gRange, settings.gStyle, Modifier.fillMaxWidth().weight(1f).then(tapToFocus(Focus.G)), large = true)
-                            if (showPeaks) PeakRow(s.peaks, askReset, Modifier.fillMaxWidth().height(60.dp))
-                        }
-                    landscape ->
-                        Row(Modifier.fillMaxSize(), horizontalArrangement = gap) {
-                            SpeedDial(s, settings.useMph, Modifier.weight(1f).fillMaxHeight().then(tapToFocus(Focus.SPEED)))
-                            GMeter(s, settings.gView, settings.gRange, settings.gStyle, Modifier.weight(1f).fillMaxHeight().then(tapToFocus(Focus.G)))
-                            if (showPeaks) PeakColumn(s.peaks, askReset, Modifier.width(92.dp).fillMaxHeight())
-                        }
-                    else ->
-                        Column(Modifier.fillMaxSize(), verticalArrangement = gap) {
-                            // The G circle is limited by its panel's height on a phone, while the speed dial
-                            // leaves room under its arc, so the circle gets the larger share.
-                            SpeedDial(s, settings.useMph, Modifier.fillMaxWidth().weight(PORTRAIT_DIAL_WEIGHT).then(tapToFocus(Focus.SPEED)))
-                            GMeter(s, settings.gView, settings.gRange, settings.gStyle, Modifier.fillMaxWidth().weight(1f).then(tapToFocus(Focus.G)))
-                            if (showPeaks) PeakRow(s.peaks, askReset, Modifier.fillMaxWidth().height(60.dp))
-                        }
+        val peaks = if (clean) null else PeaksShown(s.peaks) { askResetPeaks = true }
+        val whole = focus == null && !clean
+        val controls: @Composable (Modifier) -> Unit = { place ->
+            Dock(
+                vertical = landscape,
+                recording = state.recording,
+                recordingSeconds = state.recordingSeconds,
+                driveMode = settings.driveMode,
+                onToggleRecording = actions.toggleRecording,
+                onOpenMap = onOpenMap,
+                onToggleDriveMode = if (settings.driveMode) ({ actions.setDriveMode(false) }) else enterDriveMode,
+                onOpenSettings = { openSettings(null) },
+                modifier = place,
+            )
+        }
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Full screen and the clean view give the controls' room to the instruments, but keep
+                // the status line and the record button.
+                val (statusText, statusColor) = speedStatus(state, settings.useMph)
+                val shownNotice = state.notice?.let { Notice(it, state.noticeIsError) }
+                // Only what each part shows is handed to it, so the readings, which change 20 times a
+                // second, don't redraw the parts that don't.
+                if (whole) {
+                    Header(
+                        car = state.cars.firstOrNull { it.id == state.activeCarId }?.let { carName(it) }.orEmpty(),
+                        notice = shownNotice,
+                        status = statusText,
+                        statusColor = statusColor,
+                        oneLine = landscape,
+                        onOpenSettings = openSettings,
+                    )
+                } else {
+                    FocusStatus(shownNotice, statusText, statusColor, state.recording, state.recordingSeconds, actions.toggleRecording)
                 }
+                // A short fade through, so the change of view reads as one move. Android's
+                // "remove animations" setting turns it into a cut.
+                AnimatedContent(
+                    targetState = focus,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    transitionSpec = {
+                        fadeIn(tween(FOCUS_FADE_IN_MS, delayMillis = FOCUS_FADE_OUT_MS)) togetherWith fadeOut(tween(FOCUS_FADE_OUT_MS))
+                    },
+                    label = "focus",
+                ) { shown ->
+                    @Composable
+                    fun meter(modifier: Modifier, large: Boolean) =
+                        GPanel(s, settings, peaks, landscape, modifier, tapToFocus(Focus.G), large)
+                    val gap = Arrangement.spacedBy(8.dp)
+                    when {
+                        shown == Focus.SPEED -> BigSpeed(s, settings.useMph, Modifier.fillMaxSize(), tapToFocus(Focus.SPEED))
+                        shown == Focus.G -> meter(Modifier.fillMaxSize(), large = true)
+                        landscape ->
+                            Row(Modifier.fillMaxSize(), horizontalArrangement = gap) {
+                                SpeedDial(s, settings.useMph, Modifier.weight(1f).fillMaxHeight(), tapToFocus(Focus.SPEED))
+                                meter(Modifier.weight(if (peaks == null) 1f else 1.25f).fillMaxHeight(), large = false)
+                            }
+                        else ->
+                            Column(Modifier.fillMaxSize(), verticalArrangement = gap) {
+                                // The G circle is limited by its panel's height on a phone, while the speed dial
+                                // leaves room under its arc, so the circle gets the larger share.
+                                SpeedDial(s, settings.useMph, Modifier.fillMaxWidth().weight(PORTRAIT_DIAL_WEIGHT), tapToFocus(Focus.SPEED))
+                                meter(Modifier.fillMaxWidth().weight(1f), large = false)
+                            }
+                    }
+                }
+                if (whole && !landscape) controls(Modifier.fillMaxWidth())
             }
+            if (whole && landscape) controls(Modifier.width(RAIL_WIDTH).fillMaxHeight())
         }
     }
     }
@@ -588,128 +587,146 @@ private fun UnknownCarDialog(identity: CarIdentity, state: TelemetryUiState, act
 /** A short message shown for a few seconds where the car's name stands. */
 private data class Notice(val text: String, val isError: Boolean)
 
-/** From this width down, the status gets a line of its own: beside the buttons only a few letters would fit. */
-private val NARROW_HEADER = 360.dp
-
+/** The car in use and where its speed comes from. Each opens its own page of the settings. */
 @Composable
-private fun Header(
-    car: String,
-    notice: Notice?,
-    status: String,
-    statusColor: Color,
-    recording: Boolean,
-    recordingSeconds: Long,
-    driveMode: Boolean,
-    onToggleRecording: () -> Unit,
-    onToggleDriveMode: () -> Unit,
-    onOpenSettings: (SettingsGroup?) -> Unit,
-) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val narrow = maxWidth < NARROW_HEADER
-        val settingsLabel = stringResource(R.string.settings)
-        val statusLine: @Composable () -> Unit = {
-            StatusLine(
-                status,
-                statusColor,
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(
-                    onClickLabel = stringResource(R.string.section_source),
-                    role = Role.Button,
-                ) { onOpenSettings(SettingsGroup.SOURCE) }.padding(vertical = 2.dp),
+private fun Header(car: String, notice: Notice?, status: String, statusColor: Color, oneLine: Boolean, onOpenSettings: (SettingsGroup?) -> Unit) {
+    val name: @Composable (Modifier) -> Unit = { place ->
+        Row(
+            place
+                .clip(ControlShape)
+                .clickable(onClickLabel = stringResource(R.string.section_cars), role = Role.Button) { onOpenSettings(SettingsGroup.CAR) }
+                .heightIn(min = 32.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                notice?.text ?: car,
+                Modifier.weight(1f, fill = false),
+                color = if (notice == null) Primary else noticeColor(notice),
+                style = DashText.Item,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = if (notice == null || oneLine) 1 else 2,
+                overflow = TextOverflow.Ellipsis,
             )
+            DashIconImage(DashIcon.FORWARD, Secondary, Modifier.size(18.dp))
         }
-        Column {
-            Row(Modifier.fillMaxWidth().heightIn(min = if (narrow) 48.dp else 64.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        notice?.text ?: car,
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(
-                            onClickLabel = stringResource(R.string.section_cars),
-                            role = Role.Button,
-                        ) { onOpenSettings(SettingsGroup.CAR) }.padding(vertical = 2.dp),
-                        color = noticeColor(notice),
-                        fontSize = DashType.Label,
-                        lineHeight = 15.sp,
-                        maxLines = if (narrow && notice != null) 2 else 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (!narrow) statusLine()
-                }
-                RecordButton(recording, recordingSeconds, onToggleRecording)
-                val driveLabel = stringResource(if (driveMode) R.string.drive_mode_off else R.string.drive_mode_on)
-                IconButton(onClick = onToggleDriveMode, modifier = Modifier.semantics { contentDescription = driveLabel }) {
-                    SteeringWheelIcon(lit = driveMode)
-                }
-                IconButton(onClick = { onOpenSettings(null) }, modifier = Modifier.semantics { contentDescription = settingsLabel }) {
-                    SlidersIcon()
-                }
-            }
-            if (narrow) statusLine()
+    }
+    val source: @Composable (Modifier) -> Unit = { place ->
+        StatusLine(
+            status,
+            statusColor,
+            place
+                .clip(ControlShape)
+                .clickable(onClickLabel = stringResource(R.string.section_source), role = Role.Button) { onOpenSettings(SettingsGroup.SOURCE) }
+                .heightIn(min = 28.dp)
+                .padding(horizontal = 4.dp),
+        )
+    }
+    if (oneLine) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            name(Modifier.weight(1f, fill = false))
+            source(Modifier.weight(2f))
+        }
+    } else {
+        Column(Modifier.fillMaxWidth()) {
+            name(Modifier)
+            source(Modifier.fillMaxWidth())
         }
     }
 }
 
 @Composable
-private fun noticeColor(notice: Notice?) = when {
-    notice == null -> Secondary
-    notice.isError -> Alert
-    else -> Good
-}
+private fun noticeColor(notice: Notice) = if (notice.isError) Alert else Good
 
 /** Where the speed comes from and how good it is: the one line that must stay visible in every view. */
 @Composable
-private fun StatusLine(text: String, color: Color, modifier: Modifier = Modifier) {
+internal fun StatusLine(text: String, color: Color, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).background(color, CircleShape))
+        StatusDot(color)
         Spacer(Modifier.width(8.dp))
         // Wraps rather than scrolls: a warning has to be read at a glance, and moving text redraws the screen.
-        Text(text, color = Primary, fontSize = DashType.Body, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(text, color = Primary, style = DashText.Body, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/**
- * Starts and stops recording a drive from the dashboard: a red dot to start, and while
- * recording a stop square with the time, so it's clear at a glance that it's running.
- */
+/** A red dot to start recording; while it runs, a stop square. */
 @Composable
-private fun RecordButton(recording: Boolean, seconds: Long, onToggle: () -> Unit) {
-    val label = stringResource(if (recording) R.string.tool_stop_recording else R.string.tool_record)
+internal fun RecordIcon(recording: Boolean) {
     val red = Alert
     val ring = Secondary
+    Canvas(Modifier.size(24.dp)) {
+        val edge = 2.dp.toPx()
+        drawCircle(if (recording) red else ring, size.minDimension / 2 - edge, style = Stroke(edge))
+        if (recording) {
+            val side = size.width * RECORD_STOP_SHARE
+            drawRoundRect(red, Offset((size.width - side) / 2, (size.height - side) / 2), Size(side, side), CornerRadius(2.dp.toPx()))
+        } else {
+            drawCircle(red, size.minDimension * RECORD_DOT_SHARE)
+        }
+    }
+}
+
+/** Starts and stops recording from the full-screen views, with the time while it runs. */
+@Composable
+internal fun RecordButton(recording: Boolean, seconds: Long, onToggle: () -> Unit) {
+    val label = stringResource(if (recording) R.string.tool_stop_recording else R.string.tool_record)
     Row(
         Modifier
             .clip(CircleShape)
             .clickable(onClickLabel = label, role = Role.Button, onClick = onToggle)
             .semantics { contentDescription = label }
-            .heightIn(min = 48.dp)
-            .widthIn(min = 48.dp)
+            .heightIn(min = TouchTarget)
+            .widthIn(min = TouchTarget)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
-        Canvas(Modifier.size(22.dp)) {
-            val edge = 2.dp.toPx()
-            val radius = size.minDimension / 2 - edge / 2
-            drawCircle(if (recording) red else ring, radius, style = Stroke(edge))
-            if (recording) {
-                val side = size.width * RECORD_STOP_SHARE
-                drawRoundRect(
-                    red,
-                    topLeft = Offset((size.width - side) / 2, (size.height - side) / 2),
-                    size = Size(side, side),
-                    cornerRadius = CornerRadius(2.dp.toPx()),
-                )
-            } else {
-                drawCircle(red, size.minDimension * RECORD_DOT_SHARE)
-            }
-        }
-        if (recording) {
-            Text(
-                recordingTime(seconds),
-                color = Alert,
-                fontSize = DashType.Body,
-                style = TabularDigits,
-            )
-        }
+        RecordIcon(recording)
+        if (recording) Text(recordingTime(seconds), color = Alert, style = DashText.Body.merge(TabularDigits))
+    }
+}
+
+/**
+ * The main controls, each with its name: along the bottom where a thumb reaches, or down the side
+ * in landscape, where height is short.
+ */
+@Composable
+private fun Dock(
+    vertical: Boolean,
+    recording: Boolean,
+    recordingSeconds: Long,
+    driveMode: Boolean,
+    onToggleRecording: () -> Unit,
+    onOpenMap: () -> Unit,
+    onToggleDriveMode: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier,
+) {
+    val buttons: @Composable (Modifier) -> Unit = { place ->
+        DockButton(
+            if (recording) recordingTime(recordingSeconds) else stringResource(R.string.dock_record),
+            stringResource(if (recording) R.string.tool_stop_recording else R.string.tool_record),
+            onToggleRecording,
+            place,
+            color = if (recording) Alert else Primary,
+        ) { RecordIcon(recording) }
+        val map = stringResource(R.string.map_title)
+        DockButton(map, map, onOpenMap, place) { DashIconImage(DashIcon.MAP, Primary) }
+        val wheel = if (driveMode) Accent else Primary
+        DockButton(
+            stringResource(R.string.dock_drive_mode),
+            stringResource(if (driveMode) R.string.drive_mode_off else R.string.drive_mode_on),
+            onToggleDriveMode,
+            place,
+            color = wheel,
+        ) { DashIconImage(DashIcon.WHEEL, wheel) }
+        val more = stringResource(R.string.settings)
+        DockButton(more, more, onOpenSettings, place) { DashIconImage(DashIcon.SETTINGS, Primary) }
+    }
+    if (vertical) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) { buttons(Modifier.weight(1f).fillMaxWidth()) }
+    } else {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) { buttons(Modifier.weight(1f)) }
     }
 }
 
@@ -731,47 +748,15 @@ private fun FocusStatus(
 ) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            notice?.let { Text(it.text, color = noticeColor(it), fontSize = DashType.Label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            notice?.let { Text(it.text, color = noticeColor(it), style = DashText.Label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             StatusLine(status, statusColor)
         }
         RecordButton(recording, recordingSeconds, onToggleRecording)
     }
 }
 
-/** A steering wheel: drive mode. In the theme colour while it's on. */
 @Composable
-private fun SteeringWheelIcon(lit: Boolean) {
-    val color = if (lit) Accent else Secondary
-    Canvas(Modifier.size(22.dp)) {
-        val stroke = 2.dp.toPx()
-        val radius = size.minDimension / 2 - stroke / 2
-        drawCircle(color, radius, style = Stroke(stroke))
-        val hub = size.minDimension * 0.13f
-        drawCircle(color, hub)
-        // Three spokes: left, right, and down to the bottom of the rim.
-        val r = radius - stroke / 2
-        drawLine(color, center, center + Offset(-r, 0f), stroke, StrokeCap.Round)
-        drawLine(color, center, center + Offset(r, 0f), stroke, StrokeCap.Round)
-        drawLine(color, center, center + Offset(0f, r), stroke, StrokeCap.Round)
-    }
-}
-
-@Composable
-private fun SlidersIcon() {
-    val line = Secondary
-    val knobColor = Primary
-    Canvas(Modifier.size(22.dp)) {
-        val stroke = 2.dp.toPx()
-        listOf(0.22f to 0.68f, 0.5f to 0.3f, 0.78f to 0.6f).forEach { (y, knob) ->
-            val rowY = size.height * y
-            drawLine(line, Offset(0f, rowY), Offset(size.width, rowY), stroke, StrokeCap.Round)
-            drawCircle(knobColor, 3.2.dp.toPx(), Offset(size.width * knob, rowY))
-        }
-    }
-}
-
-@Composable
-private fun speedStatus(state: TelemetryUiState, useMph: Boolean): Pair<String, Color> {
+internal fun speedStatus(state: TelemetryUiState, useMph: Boolean): Pair<String, Color> {
     val s = state.snapshot
     val fallback = when {
         state.selectedInput == SpeedInput.PHONE || state.activeInput != SpeedInput.PHONE -> null
@@ -806,7 +791,7 @@ private fun speedStatus(state: TelemetryUiState, useMph: Boolean): Pair<String, 
 private fun gpsQuality(state: TelemetryUiState, useMph: Boolean): String {
     val parts = mutableListOf(stringResource(R.string.status_gps))
     state.snapshot.speedSigmaMps?.let {
-        val value = "%.1f".format(Locale.US, it * unitFactor(useMph))
+        val value = "%.1f".format(Locale.US, it * speedFactor(useMph))
         parts += stringResource(R.string.status_accuracy, value, unitLabel(useMph))
     }
     state.satellitesUsed?.let { parts += stringResource(R.string.status_satellites, it.toString()) }
@@ -821,80 +806,67 @@ private fun calibrationHint(s: TelemetrySnapshot): String? = when (s.calibration
     CalibrationState.READY -> null
 }
 
-private fun unitFactor(useMph: Boolean) = if (useMph) 2.23694 else 3.6
+@Composable
+internal fun unitLabel(useMph: Boolean) = stringResource(if (useMph) R.string.unit_mph else R.string.unit_kmh)
+
+internal fun formatG(value: Double?) = value?.takeIf { it.isFinite() }?.let { "%.2f".format(Locale.US, it) } ?: "--"
 
 @Composable
-private fun unitLabel(useMph: Boolean) = stringResource(if (useMph) R.string.unit_mph else R.string.unit_kmh)
-
-private fun formatG(value: Double?) = value?.takeIf { it.isFinite() }?.let { "%.2f".format(Locale.US, it) } ?: "--"
-
-@Composable
-private fun SpeedDial(s: TelemetrySnapshot, useMph: Boolean, modifier: Modifier) {
+private fun SpeedDial(s: TelemetrySnapshot, useMph: Boolean, modifier: Modifier, tap: Modifier) {
     val maxSpeed = if (useMph) 160 else 240
     val labelStep = if (useMph) 20 else 40
-    val displayed = s.speedMps?.takeIf { it.isFinite() }?.let { it * unitFactor(useMph) }
+    val displayed = s.speedMps?.takeIf { it.isFinite() }?.let { it * speedFactor(useMph) }
     // Already filtered and arriving 20 times a second, so it looks smooth without animating every screen refresh.
     val fraction = ((displayed ?: 0.0) / maxSpeed).coerceIn(0.0, 1.0).toFloat()
     val currentFraction by rememberUpdatedState(fraction)
     val colors = LocalDash.current
-    val valueColor = when (s.speedSource) {
-        SpeedSource.ESTIMATED -> colors.accent
-        SpeedSource.ACQUIRING, SpeedSource.NO_SIGNAL -> colors.secondary
-        SpeedSource.LIVE, SpeedSource.STOPPED -> colors.primary
-    }
     val measurer = rememberTextMeasurer()
     val face = Modifier.drawWithCache {
-        val stroke = size.minDimension * 0.05f
+        val stroke = size.minDimension * 0.045f
         val radius = size.minDimension / 2 - stroke
         val center = Offset(size.width / 2, size.height / 2)
         val arcTopLeft = Offset(center.x - radius, center.y - radius)
         val arcSize = Size(radius * 2, radius * 2)
-        val labelStyle = TextStyle(color = colors.secondary, fontSize = (size.minDimension * 0.036f).toSp())
+        val labelStyle = TextStyle(color = colors.secondary, fontSize = (size.minDimension * 0.038f).toSp(), fontFeatureSettings = "tnum")
         val ticks = (0..maxSpeed step labelStep / 2).map { value ->
-            val radians = Math.toRadians((GAUGE_START_DEGREES + GAUGE_SWEEP_DEGREES * value / maxSpeed).toDouble())
-            val direction = Offset(cos(radians).toFloat(), sin(radians).toFloat())
+            val direction = gaugeDirection(value.toFloat() / maxSpeed)
             val major = value % labelStep == 0
             GaugeTick(
-                from = center + direction * (radius - stroke),
-                to = center + direction * (radius - stroke * (if (major) 2.1f else 1.6f)),
+                from = center + direction * (radius - stroke * 1.1f),
+                to = center + direction * (radius - stroke * (if (major) 2.0f else 1.6f)),
                 major = major,
                 label = if (major) measurer.measure(value.toString(), labelStyle) else null,
-                labelCenter = center + direction * (radius - stroke * 3.3f),
+                labelCenter = center + direction * (radius - stroke * 3.2f),
             )
         }
-        val trackStroke = Stroke(stroke, cap = StrokeCap.Round)
-        val glowStroke = Stroke(stroke * 2.2f, cap = StrokeCap.Round)
+        val arcStroke = Stroke(stroke, cap = StrokeCap.Round)
         val majorWidth = 2.dp.toPx()
         val minorWidth = 1.dp.toPx()
+        val tipWidth = 4.dp.toPx()
 
         onDrawBehind {
-            drawArc(colors.track, GAUGE_START_DEGREES, GAUGE_SWEEP_DEGREES, false, arcTopLeft, arcSize, style = trackStroke)
+            drawArc(colors.track, GAUGE_START_DEGREES, GAUGE_SWEEP_DEGREES, false, arcTopLeft, arcSize, style = arcStroke)
             if (currentFraction > 0f) {
                 val sweep = GAUGE_SWEEP_DEGREES * currentFraction
-                drawArc(colors.accent.copy(alpha = 0.18f), GAUGE_START_DEGREES, sweep, false, arcTopLeft, arcSize, style = glowStroke)
-                drawArc(colors.accent, GAUGE_START_DEGREES, sweep, false, arcTopLeft, arcSize, style = trackStroke)
+                // Fills up toward the speed. A sweep gradient begins to the right, so it's turned to begin with the arc,
+                // and its last part, before it comes round, colours the arc's rounded beginning.
+                val end = sweep / 360f
+                val faint = colors.accent.copy(alpha = GAUGE_FADE)
+                val brush = Brush.sweepGradient(0f to faint, end to colors.accent, (end + 0.05f) to colors.accent, 0.9f to faint, 1f to faint, center = center)
+                rotate(GAUGE_START_DEGREES, center) { drawArc(brush, 0f, sweep, false, arcTopLeft, arcSize, style = arcStroke) }
+                val direction = gaugeDirection(currentFraction)
+                drawLine(colors.primary, center + direction * (radius - stroke * 0.95f), center + direction * (radius + stroke * 0.75f), tipWidth, StrokeCap.Round)
             }
             ticks.forEach { tick ->
-                drawLine(
-                    if (tick.major) colors.secondary else colors.track,
-                    tick.from,
-                    tick.to,
-                    if (tick.major) majorWidth else minorWidth,
-                )
+                drawLine(if (tick.major) colors.secondary else colors.track, tick.from, tick.to, if (tick.major) majorWidth else minorWidth, StrokeCap.Round)
                 tick.label?.let { label ->
-                    drawText(
-                        label,
-                        topLeft = Offset(
-                            tick.labelCenter.x - label.size.width / 2f,
-                            tick.labelCenter.y - label.size.height / 2f,
-                        ),
-                    )
+                    drawText(label, topLeft = Offset(tick.labelCenter.x - label.size.width / 2f, tick.labelCenter.y - label.size.height / 2f))
                 }
             }
         }
     }
 
-    BoxWithConstraints(modifier.panel().padding(4.dp), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.panel().then(tap).padding(4.dp), contentAlignment = Alignment.Center) {
         // The circle is open at the bottom, so it can be larger than the room and let that empty part overhang.
         val side = min(maxWidth.value, maxHeight.value / GAUGE_DRAWN_HEIGHT)
         val overhang = (side - maxHeight.value).coerceAtLeast(0f) / 2
@@ -904,9 +876,15 @@ private fun SpeedDial(s: TelemetrySnapshot, useMph: Boolean, modifier: Modifier)
         ) {
             val density = LocalDensity.current
             val (big, small) = with(density) { (side * 0.27f).dp.toSp() to (side * 0.15f).dp.toSp() }
-            SpeedNumber(displayed, valueColor, big, small, unitLabel(useMph))
+            SpeedNumber(displayed, speedColor(s), big, small, unitLabel(useMph))
         }
     }
+}
+
+/** From the gauge's middle toward a share of its scale. */
+private fun gaugeDirection(share: Float): Offset {
+    val radians = Math.toRadians((GAUGE_START_DEGREES + GAUGE_SWEEP_DEGREES * share).toDouble())
+    return Offset(cos(radians).toFloat(), sin(radians).toFloat())
 }
 
 private class GaugeTick(
@@ -917,8 +895,16 @@ private class GaugeTick(
     val labelCenter: Offset,
 )
 
+/** An estimate shows in the theme colour and a missing speed fades, so neither passes for a live reading. */
 @Composable
-private fun SpeedNumber(value: Double?, color: Color, size: TextUnit, emptySize: TextUnit, unit: String, unitSize: TextUnit = DashType.Body) {
+private fun speedColor(s: TelemetrySnapshot) = when (s.speedSource) {
+    SpeedSource.ESTIMATED -> Accent
+    SpeedSource.ACQUIRING, SpeedSource.NO_SIGNAL -> Secondary
+    SpeedSource.LIVE, SpeedSource.STOPPED -> Primary
+}
+
+@Composable
+private fun SpeedNumber(value: Double?, color: Color, size: TextUnit, emptySize: TextUnit, unit: String, unitSize: TextUnit = 14.sp) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = value?.takeIf { it.isFinite() }?.roundToInt()?.toString() ?: "--",
@@ -929,7 +915,7 @@ private fun SpeedNumber(value: Double?, color: Color, size: TextUnit, emptySize:
             style = TabularDigits,
             maxLines = 1,
         )
-        Text(unit.uppercase(Locale.US), color = Secondary, fontSize = unitSize, letterSpacing = labelSpacing(2.sp))
+        Text(unit, color = Secondary, fontSize = unitSize, lineHeight = unitSize * 1.3f)
     }
 }
 
@@ -939,40 +925,38 @@ private fun SpeedNumber(value: Double?, color: Color, size: TextUnit, emptySize:
  * of how far along the scale it is.
  */
 @Composable
-private fun BigSpeed(s: TelemetrySnapshot, useMph: Boolean, modifier: Modifier) {
+private fun BigSpeed(s: TelemetrySnapshot, useMph: Boolean, modifier: Modifier, tap: Modifier) {
     val maxSpeed = if (useMph) 160 else 240
-    val displayed = s.speedMps?.takeIf { it.isFinite() }?.let { it * unitFactor(useMph) }
+    val displayed = s.speedMps?.takeIf { it.isFinite() }?.let { it * speedFactor(useMph) }
     val colors = LocalDash.current
-    val valueColor = when (s.speedSource) {
-        SpeedSource.ESTIMATED -> colors.accent
-        SpeedSource.ACQUIRING, SpeedSource.NO_SIGNAL -> colors.secondary
-        SpeedSource.LIVE, SpeedSource.STOPPED -> colors.primary
-    }
     val fraction = ((displayed ?: 0.0) / maxSpeed).coerceIn(0.0, 1.0).toFloat()
-    BoxWithConstraints(modifier.panel().padding(16.dp), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.panel().then(tap).padding(16.dp), contentAlignment = Alignment.Center) {
         // Three bold digits must fit across, and leave room under them for the unit and bar.
         val sizeDp = min(maxWidth.value / BIG_SPEED_DIGIT_WIDTHS, maxHeight.value * 0.55f)
         val density = LocalDensity.current
         val big = with(density) { sizeDp.dp.toSp() }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            SpeedNumber(displayed, valueColor, big, big * 0.5f, unitLabel(useMph), unitSize = 20.sp)
-            Spacer(Modifier.height(20.dp))
-            Column(Modifier.fillMaxWidth(0.9f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(10.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(colors.track),
-                ) {
-                    Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(colors.accent))
-                }
-                // The ends of the scale, the same range as the dial, so the bar means something.
-                // Numbers read left to right in every language, like the dial.
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            SpeedNumber(displayed, speedColor(s), big, big * 0.5f, unitLabel(useMph), unitSize = 22.sp)
+            Spacer(Modifier.height(24.dp))
+            // Numbers read left to right in every language, like the dial.
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Column(Modifier.fillMaxWidth(0.92f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Canvas(Modifier.fillMaxWidth().height(18.dp)) {
+                        val thick = 12.dp.toPx()
+                        val y = size.height / 2
+                        val from = thick / 2
+                        val to = size.width - thick / 2
+                        drawLine(colors.track, Offset(from, y), Offset(to, y), thick, StrokeCap.Round)
+                        if (fraction > 0f) {
+                            val at = from + (to - from) * fraction
+                            val brush = Brush.horizontalGradient(listOf(colors.accent.copy(alpha = GAUGE_FADE), colors.accent), startX = 0f, endX = at)
+                            drawLine(brush, Offset(from, y), Offset(at, y), thick, StrokeCap.Round)
+                            drawLine(colors.primary, Offset(at, 1.dp.toPx()), Offset(at, size.height - 1.dp.toPx()), 4.dp.toPx(), StrokeCap.Round)
+                        }
+                    }
+                    // The ends and the middle of the scale, the same range as the dial, so the bar means something.
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("0", color = Secondary, fontSize = DashType.Label, style = TabularDigits)
-                        Text(maxSpeed.toString(), color = Secondary, fontSize = DashType.Label, style = TabularDigits)
+                        listOf(0, maxSpeed / 2, maxSpeed).forEach { Text(it.toString(), color = Secondary, style = DashText.Label.merge(TabularDigits)) }
                     }
                 }
             }
@@ -980,9 +964,54 @@ private fun BigSpeed(s: TelemetrySnapshot, useMph: Boolean, modifier: Modifier) 
     }
 }
 
+/** The highest G each way for this car, with what tapping them does. */
+private class PeaksShown(val peaks: Peaks, val onReset: () -> Unit)
+
+/** The G meter and the highest values it has shown, which belong together, on one panel. */
+@Composable
+private fun GPanel(s: TelemetrySnapshot, settings: ScreenSettings, peaks: PeaksShown?, landscape: Boolean, modifier: Modifier, tap: Modifier, large: Boolean) {
+    @Composable
+    fun meter(place: Modifier) = GMeter(s, settings.gView, settings.gRange, settings.gStyle, place.then(tap), large)
+    if (landscape) {
+        Row(modifier.panel()) {
+            meter(Modifier.weight(1f).fillMaxHeight())
+            peaks?.let {
+                Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 16.dp).background(PanelEdge))
+                Column(Modifier.width(PEAKS_WIDTH).fillMaxHeight().peakReset(it.onReset).padding(vertical = 8.dp)) { PeakCells(it.peaks) { cell -> cell(Modifier.weight(1f).fillMaxWidth()) } }
+            }
+        }
+    } else {
+        Column(modifier.panel()) {
+            meter(Modifier.weight(1f).fillMaxWidth())
+            peaks?.let {
+                Box(Modifier.fillMaxWidth().height(1.dp).padding(horizontal = 16.dp).background(PanelEdge))
+                Row(Modifier.fillMaxWidth().height(PEAKS_HEIGHT).peakReset(it.onReset)) { PeakCells(it.peaks) { cell -> cell(Modifier.weight(1f).fillMaxHeight()) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PeakCells(peaks: Peaks, place: @Composable (@Composable (Modifier) -> Unit) -> Unit) {
+    listOf(R.string.peak_accel to peaks.accel, R.string.peak_brake to peaks.brake, R.string.peak_left to peaks.left, R.string.peak_right to peaks.right)
+        .forEach { (label, value) -> place { PeakCell(label, value, it) } }
+}
+
+@Composable
+private fun Modifier.peakReset(onReset: () -> Unit) =
+    clickable(onClickLabel = stringResource(R.string.tool_reset_peaks), role = Role.Button, onClick = onReset)
+
+@Composable
+private fun PeakCell(@StringRes label: Int, value: Double, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(formatG(value), color = if (value >= HIGH_G) Alert else Primary, style = DashText.Reading, maxLines = 1)
+        Text(stringResource(label), color = Secondary, style = DashText.Label, letterSpacing = labelSpacing(0.6.sp), maxLines = 1)
+    }
+}
+
 /** The G-force instrument in the chosen style. */
 @Composable
-private fun GMeter(s: TelemetrySnapshot, view: GView, range: Double, style: GStyle, modifier: Modifier, large: Boolean = false) {
+internal fun GMeter(s: TelemetrySnapshot, view: GView, range: Double, style: GStyle, modifier: Modifier, large: Boolean = false) {
     // Until forward is known there's no G-force to show, only why.
     val waiting = if (s.longitudinalG != null) {
         null
@@ -992,14 +1021,14 @@ private fun GMeter(s: TelemetrySnapshot, view: GView, range: Double, style: GSty
         calibrationHint(s) ?: stringResource(R.string.calibrating)
     }
     when (style) {
-        GStyle.CIRCLE -> GCircle(s, view, range, modifier, large)
+        GStyle.CIRCLE -> GCircle(s, view, range, waiting, modifier, large)
         GStyle.RING -> GRing(s, range, waiting, modifier, large)
         GStyle.WINDOW -> GWindow(s, view, range, waiting, modifier, large)
     }
 }
 
 @Composable
-private fun GCircle(s: TelemetrySnapshot, view: GView, range: Double, modifier: Modifier, large: Boolean = false) {
+private fun GCircle(s: TelemetrySnapshot, view: GView, range: Double, waiting: String?, modifier: Modifier, large: Boolean = false) {
     val long = s.longitudinalG
     val lat = s.lateralG
     // The push on the driver is the car's acceleration turned around.
@@ -1010,52 +1039,58 @@ private fun GCircle(s: TelemetrySnapshot, view: GView, range: Double, modifier: 
     val colors = LocalDash.current
     val dotColor = if (total >= HIGH_G) colors.alert else colors.accent
     val measurer = rememberTextMeasurer()
-    val ringLabelStyle = TextStyle(color = colors.secondary, fontSize = DashType.Label)
+    val ringLabelStyle = DashText.Label.copy(color = colors.secondary)
 
-    Box(modifier.panel().padding(2.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.padding(6.dp), contentAlignment = Alignment.Center) {
         // Left and right here are the car's real directions, so they never mirror for Arabic.
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Box(Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true), contentAlignment = Alignment.Center) {
-                // The ring runs through the middle of its labels, so it can use the panel's full size.
                 // Only the dot moves; the rings and their numbers are worked out once per size.
                 val face = Modifier.drawWithCache {
-                    val radius = size.minDimension / 2
+                    val line = 1.dp.toPx()
+                    val radius = size.minDimension / 2 - line
                     val center = Offset(size.width / 2, size.height / 2)
                     // Rings on round values, so each can say what it stands for.
                     val rings = ringValues(range)
-                    val line = 1.dp.toPx()
-                    val pad = 2.dp.toPx()
+                    val pad = 3.dp.toPx()
                     // Each ring's value where it crosses the upper-right diagonal, clear of the axis labels.
                     val diagonal = Offset(0.7071f, -0.7071f)
-                    val labels = rings.map { g ->
+                    val labels = rings.dropLast(1).map { g ->
                         val text = measurer.measure(formatRange(g), ringLabelStyle)
                         val at = center + diagonal * (radius * g / range).toFloat()
                         text to Offset(at.x - text.size.width / 2f, at.y - text.size.height / 2f)
                     }
+                    // The lines across stop short of the words at their ends.
+                    val across = radius - ACROSS_GAP.toPx()
+                    val upDown = radius - UP_DOWN_GAP.toPx()
                     onDrawBehind {
+                        // The face lies a little deeper than its panel, so the meter reads as one thing.
+                        drawCircle(colors.background.copy(alpha = FACE_ALPHA), radius, center)
                         rings.forEach { g ->
-                            drawCircle(
-                                if (g == rings.last()) colors.secondary.copy(alpha = 0.6f) else colors.track,
-                                (radius * g / range).toFloat(),
-                                center,
-                                style = Stroke(line),
-                            )
+                            val outer = g == rings.last()
+                            drawCircle(if (outer) colors.secondary.copy(alpha = 0.7f) else colors.track, (radius * g / range).toFloat(), center, style = Stroke(if (outer) line * 1.5f else line))
                         }
-                        drawLine(colors.track, Offset(center.x - radius, center.y), Offset(center.x + radius, center.y), line)
-                        drawLine(colors.track, Offset(center.x, center.y - radius), Offset(center.x, center.y + radius), line)
+                        drawLine(colors.track, center - Offset(across, 0f), center + Offset(across, 0f), line)
+                        drawLine(colors.track, center - Offset(0f, upDown), center + Offset(0f, upDown), line)
                         labels.forEach { (text, topLeft) ->
                             drawRect(colors.panel, topLeft - Offset(pad, 0f), Size(text.size.width + 2 * pad, text.size.height.toFloat()))
+                            drawRect(colors.background.copy(alpha = FACE_ALPHA), topLeft - Offset(pad, 0f), Size(text.size.width + 2 * pad, text.size.height.toFloat()))
                             drawText(text, topLeft = topLeft)
                         }
                     }
                 }
-                Canvas(Modifier.fillMaxSize().padding(METER_LABEL_INSET).then(face)) {
-                    val radius = size.minDimension / 2
+                Canvas(Modifier.fillMaxSize().then(face)) {
+                    val radius = size.minDimension / 2 - 1.dp.toPx()
+                    peakMarks(s.peaks, sign.toFloat(), range, radius, colors)
                     trail.forEachIndexed { i, point ->
                         val age = (i + 1f) / trail.size
                         drawCircle(dotColor.copy(alpha = 0.35f * age), (2.dp + 3.dp * age).toPx(), center + point * radius)
                     }
-                    trail.lastOrNull()?.let { drawCircle(dotColor, 8.dp.toPx(), center + it * radius) }
+                    trail.lastOrNull()?.let {
+                        // Its own edge keeps it clear of the rings and the trail.
+                        drawCircle(colors.panel, 11.dp.toPx(), center + it * radius)
+                        drawCircle(dotColor, 8.5.dp.toPx(), center + it * radius)
+                    }
                 }
                 val driver = view == GView.DRIVER
                 MeterLabel(if (driver) R.string.meter_brake else R.string.meter_accel, Alignment.TopCenter)
@@ -1063,36 +1098,49 @@ private fun GCircle(s: TelemetrySnapshot, view: GView, range: Double, modifier: 
                 MeterLabel(if (driver) R.string.meter_right else R.string.meter_left, Alignment.CenterStart)
                 MeterLabel(if (driver) R.string.meter_left else R.string.meter_right, Alignment.CenterEnd)
                 // In the circle's empty middle, so the gauges keep their size when it comes and goes.
-                if (long == null) {
+                waiting?.let {
                     Text(
-                        if (s.phoneInHand) {
-                            stringResource(R.string.phone_in_hand)
-                        } else {
-                            calibrationHint(s) ?: stringResource(R.string.calibrating)
-                        },
-                        Modifier.padding(horizontal = 44.dp).background(Panel).padding(4.dp),
+                        it,
+                        Modifier.padding(horizontal = 48.dp).clip(ControlShape).background(Panel).padding(horizontal = 10.dp, vertical = 6.dp),
                         color = Accent,
-                        fontSize = DashType.Body,
-                        textAlign = TextAlign.Center,
                         // The meter is laid out left to right, but a sentence must keep its own language's direction.
-                        style = TextStyle(textDirection = TextDirection.Content),
+                        style = DashText.Body.copy(textDirection = TextDirection.Content),
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
         }
-        Column(Modifier.align(Alignment.TopStart).padding(6.dp)) {
-            // Full screen has room above the circle for a number readable at a glance.
-            Text(
-                formatG(s.totalG),
-                color = Primary,
-                fontSize = if (large) 56.sp else 26.sp,
-                fontWeight = FontWeight.Bold,
-                style = TabularDigits,
-            )
-            Text(stringResource(R.string.unit_g), color = Secondary, fontSize = if (large) 16.sp else 12.sp, letterSpacing = 2.sp)
+        // The corner beside the circle holds the number. Full screen has room there for one readable at a glance.
+        Row(Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 2.dp)) {
+            Text(formatG(s.totalG), Modifier.alignByBaseline(), color = Primary, fontSize = if (large) 52.sp else 26.sp, lineHeight = if (large) 60.sp else 32.sp, fontWeight = FontWeight.Bold, style = TabularDigits)
+            Spacer(Modifier.width(if (large) 6.dp else 3.dp))
+            Text(stringResource(R.string.unit_g), Modifier.alignByBaseline(), color = Secondary, fontSize = if (large) 20.sp else 13.sp)
         }
     }
 }
+
+private const val FACE_ALPHA = 0.5f
+private val ACROSS_GAP = 40.dp
+private val UP_DOWN_GAP = 30.dp
+
+/** A short line across each axis at the highest G that way, so the best is seen where the dot reached it. */
+private fun DrawScope.peakMarks(peaks: Peaks, sign: Float, range: Double, radius: Float, colors: DashColors) {
+    val half = 7.dp.toPx()
+    val thick = 3.dp.toPx()
+    fun mark(g: Double, towards: Offset) {
+        if (g < MIN_PEAK_MARK) return
+        val at = center + towards * sign * (radius * (g / range).coerceAtMost(1.0)).toFloat()
+        val side = Offset(towards.y, towards.x) * half
+        drawLine(if (g >= HIGH_G) colors.alert else colors.secondary, at - side, at + side, thick, StrokeCap.Round)
+    }
+    mark(peaks.accel, Offset(0f, -1f))
+    mark(peaks.brake, Offset(0f, 1f))
+    mark(peaks.left, Offset(-1f, 0f))
+    mark(peaks.right, Offset(1f, 0f))
+}
+
+/** Lower than this is the car's ordinary sway. */
+private const val MIN_PEAK_MARK = 0.05
 
 /** The dot's last places, one per reading, oldest first. */
 private class Trail {
@@ -1124,7 +1172,7 @@ private fun ringValues(range: Double): List<Double> {
 internal fun formatRange(range: Double): String =
     java.math.BigDecimal.valueOf(range).stripTrailingZeros().toPlainString()
 
-private fun meterPoint(lateralG: Double, longitudinalG: Double, range: Double): Offset {
+internal fun meterPoint(lateralG: Double, longitudinalG: Double, range: Double): Offset {
     var x = -lateralG / range
     var y = -longitudinalG / range
     val distance = hypot(x, y)
@@ -1139,121 +1187,12 @@ private fun meterPoint(lateralG: Double, longitudinalG: Double, range: Double): 
 private fun BoxScope.MeterLabel(@StringRes text: Int, alignment: Alignment) {
     Text(
         stringResource(text),
-        // Sits on the outer ring, so it needs a clean gap in the line to stay readable.
-        Modifier.align(alignment).background(Panel).padding(horizontal = 4.dp),
+        // Just inside the outer ring, where the dot seldom goes.
+        Modifier.align(alignment).padding(horizontal = 10.dp, vertical = 8.dp),
         color = Secondary,
         // Read at a glance from the driver's seat.
-        fontSize = DashType.Label,
+        style = DashText.Label,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = labelSpacing(1.sp),
+        letterSpacing = labelSpacing(0.6.sp),
     )
-}
-
-@Composable
-private fun PeakRow(peaks: Peaks, onReset: () -> Unit, modifier: Modifier) {
-    Row(modifier.peakReset(onReset), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        PeakTile(R.string.peak_accel, peaks.accel, Modifier.weight(1f).fillMaxHeight())
-        PeakTile(R.string.peak_brake, peaks.brake, Modifier.weight(1f).fillMaxHeight())
-        PeakTile(R.string.peak_left, peaks.left, Modifier.weight(1f).fillMaxHeight())
-        PeakTile(R.string.peak_right, peaks.right, Modifier.weight(1f).fillMaxHeight())
-    }
-}
-
-@Composable
-private fun PeakColumn(peaks: Peaks, onReset: () -> Unit, modifier: Modifier) {
-    Column(modifier.peakReset(onReset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        PeakTile(R.string.peak_accel, peaks.accel, Modifier.weight(1f).fillMaxWidth())
-        PeakTile(R.string.peak_brake, peaks.brake, Modifier.weight(1f).fillMaxWidth())
-        PeakTile(R.string.peak_left, peaks.left, Modifier.weight(1f).fillMaxWidth())
-        PeakTile(R.string.peak_right, peaks.right, Modifier.weight(1f).fillMaxWidth())
-    }
-}
-
-@Composable
-private fun Modifier.peakReset(onReset: () -> Unit) =
-    clip(PanelShape).clickable(onClickLabel = stringResource(R.string.tool_reset_peaks), role = Role.Button, onClick = onReset)
-
-@Composable
-private fun PeakTile(@StringRes label: Int, value: Double, modifier: Modifier) {
-    Column(
-        modifier.panel().padding(horizontal = 6.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            formatG(value),
-            color = if (value >= HIGH_G) Alert else Primary,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-            style = TabularDigits,
-            maxLines = 1,
-        )
-        Text(stringResource(label), color = Secondary, fontSize = DashType.Label, letterSpacing = labelSpacing(1.sp), maxLines = 1)
-    }
-}
-
-@Composable
-internal fun SectionTitle(@StringRes text: Int) {
-    Text(
-        stringResource(text).uppercase(Locale.US),
-        color = Secondary,
-        fontSize = DashType.Label,
-        letterSpacing = labelSpacing(1.5.sp),
-        // Further from the section above than from its own controls, so each group reads as one.
-        modifier = Modifier.padding(top = 14.dp),
-    )
-}
-
-@Composable
-internal fun Hint(text: String) {
-    Text(text, color = Secondary, fontSize = DashType.Body)
-}
-
-@Composable
-internal fun <T> ChoiceRow(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
-    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        options.forEach { (value, label) ->
-            ChoiceChip(label, value == selected, Modifier.weight(1f).fillMaxHeight()) { onSelect(value) }
-        }
-    }
-}
-
-@Composable
-internal fun ChoiceChip(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier
-            .clip(shape)
-            .background(if (selected) Accent else Color.Transparent)
-            .border(1.dp, if (selected) Accent else PanelEdge, shape)
-            .selectable(selected, role = Role.RadioButton, onClick = onClick)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            color = if (selected) OnAccent else Primary,
-            fontSize = DashType.Body,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-internal fun CompactButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        // Android's minimum touch target, the same as the choice chips.
-        modifier = modifier.heightIn(min = 48.dp),
-        border = BorderStroke(1.dp, PanelEdge),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = Primary),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-    ) {
-        Text(text, fontSize = DashType.Body, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
 }

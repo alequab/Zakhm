@@ -2,7 +2,6 @@ package app.zakhm
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import android.app.Application
 import android.app.LocaleManager
 import android.bluetooth.BluetoothAdapter
@@ -25,7 +24,6 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.FrameMetrics
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -43,9 +41,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 
-import app.zakhm.core.UpdateChannel
+import app.zakhm.core.MapLinks
 import app.zakhm.core.SpeedInput
 import app.zakhm.core.TripExport
+import app.zakhm.core.UpdateChannel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -177,6 +176,12 @@ class MainActivity : ComponentActivity() {
     /** The drive whose map file is being made. A long one takes seconds, and one at a time is enough. */
     private var preparingTrip by mutableStateOf<File?>(null)
 
+    /** File names of the drives Google Earth was given. */
+    private var openedInEarth by mutableStateOf(emptySet<String>())
+
+    /** Why the last export didn't work. */
+    private var exportNotice by mutableStateOf<Int?>(null)
+
     private val preferences by lazy { getSharedPreferences("settings", Context.MODE_PRIVATE) }
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -225,6 +230,7 @@ class MainActivity : ComponentActivity() {
         driveMode = preferences.getBoolean(KEY_DRIVE_MODE, false)
         updateChannel = Updater.channel(this)
         hasDebugKey = Updater.hasDebugKey(this)
+        openedInEarth = preferences.getStringSet(KEY_OPENED_TRIPS, null).orEmpty()
 
         // Reading this asks a system service, so it can't be done on every frame.
         chosenLanguage = currentLanguage()
@@ -249,7 +255,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             // The dashboard redraws many times a second, and none of this changes with it.
-            val settings = remember(useMph, rotation, pairedDevices, scannedDevices, scanning, needsBluetoothPermission, chosenLanguage, gView, gRange, gStyle, bluetoothOff, driveMode, updateChannel, hasDebugKey, debugKeyRefused, preparingTrip) {
+            val settings = remember(useMph, rotation, pairedDevices, scannedDevices, scanning, needsBluetoothPermission, chosenLanguage, gView, gRange, gStyle, bluetoothOff, driveMode, updateChannel, hasDebugKey, debugKeyRefused, preparingTrip, openedInEarth, exportNotice) {
                 ScreenSettings(
                     useMph = useMph,
                     rotation = rotation,
@@ -267,6 +273,8 @@ class MainActivity : ComponentActivity() {
                     needsDebugKey = updateChannel == UpdateChannel.DEBUG && (!hasDebugKey || debugKeyRefused),
                     debugKeyRefused = debugKeyRefused,
                     preparingTrip = preparingTrip,
+                    openedInEarth = openedInEarth,
+                    exportNotice = exportNotice,
                     thisBuild = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                 )
             }
@@ -309,7 +317,11 @@ class MainActivity : ComponentActivity() {
             linkCarBluetooth = { address, name -> controller.linkCarBluetooth(address, name) },
             unlinkCarBluetooth = { controller.unlinkCarBluetooth() },
             shareTrip = ::shareTrip,
-            openTrip = ::openTrip,
+            openInEarth = ::openInEarth,
+            openEarthApp = ::openEarthApp,
+            openInGoogleMaps = ::openInGoogleMaps,
+            openInMapApp = ::openInMapApp,
+            forgetExportNotice = { exportNotice = null },
             deleteTrip = { controller.deleteTrip(it) },
             setUpdateChannel = { channel ->
                 updateChannel = channel
@@ -524,62 +536,70 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent.createChooser(send, getString(R.string.share_title)))
     }
 
-    /**
-     * Opens the drive in a map app on this phone, such as Google Earth. Earth keeps each
-     * file it opens and won't show the same one again, so a drive sent before asks first,
-     * instead of quietly adding another copy to Earth every time.
-     */
-    private fun openTrip(trip: SavedTrip) {
-        if (trip.file.name !in openedTrips()) {
-            sendToMap(trip, fresh = false)
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.drive_in_earth_title)
-            .setMessage(R.string.drive_in_earth_body)
-            .setPositiveButton(R.string.drive_open_earth) { _, _ -> openMapApp() }
-            .setNeutralButton(R.string.drive_new_copy) { _, _ -> sendToMap(trip, fresh = true) }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
-    }
-
-    private fun openedTrips(): Set<String> = preferences.getStringSet(KEY_OPENED_TRIPS, null).orEmpty()
-
     /** Makes the drive's map file off the screen's thread, then hands it to [use]. */
-    private fun withExport(trip: SavedTrip, format: TripFormat, fresh: Boolean = false, use: (Uri) -> Unit) {
+    private fun withExport(trip: SavedTrip, format: TripFormat, fresh: Boolean = false, use: (Uri) -> Unit) =
+        prepare(trip, { exportTrip(trip, format, fresh) }, use)
+
+    /** Works something out from a drive off the screen's thread, one drive at a time. */
+    private fun <T> prepare(trip: SavedTrip, make: () -> T, use: (T) -> Unit) {
         if (preparingTrip != null) return
         preparingTrip = trip.file
+        exportNotice = null
         lifecycleScope.launch {
             try {
-                use(withContext(Dispatchers.IO) { exportTrip(trip, format, fresh) })
+                use(withContext(Dispatchers.IO) { make() })
             } catch (_: IOException) {
-                Toast.makeText(this@MainActivity, R.string.drive_export_error, Toast.LENGTH_LONG).show()
+                exportNotice = R.string.drive_export_error
             } finally {
                 preparingTrip = null
             }
         }
     }
 
-    private fun sendToMap(trip: SavedTrip, fresh: Boolean) = withExport(trip, TripFormat.KMZ, fresh) { uri ->
-        val open = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, TripFormat.KMZ.mime)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    /**
+     * Opens the drive in Google Earth. Earth keeps each file it opens and won't show the same
+     * one again, so the screen offers its saved list, or a [fresh] copy, for a drive sent before.
+     */
+    private fun openInEarth(trip: SavedTrip, fresh: Boolean) = withExport(trip, TripFormat.KMZ, fresh) { uri ->
         try {
-            startActivity(open)
-            preferences.edit().putStringSet(KEY_OPENED_TRIPS, openedTrips() + trip.file.name).apply()
+            startActivity(viewFile(uri, TripFormat.KMZ))
+            openedInEarth = openedInEarth + trip.file.name
+            preferences.edit().putStringSet(KEY_OPENED_TRIPS, openedInEarth).apply()
         } catch (_: ActivityNotFoundException) {
-            // Google Maps doesn't open these files, so many phones have nothing that does.
-            Toast.makeText(this, R.string.drive_no_map_app, Toast.LENGTH_LONG).show()
+            exportNotice = R.string.drive_no_map_app
         }
     }
 
+    private fun viewFile(uri: Uri, format: TripFormat) = Intent(Intent.ACTION_VIEW)
+        .setDataAndType(uri, format.mime)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+
     /** Opens the app that takes drive files at its own start, where it lists the files it saved. */
-    private fun openMapApp() {
-        val probe = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(Uri.parse("content://$packageName.files/drive.kmz"), TripFormat.KMZ.mime)
+    private fun openEarthApp() {
+        val probe = viewFile(Uri.parse("content://$packageName.files/drive.kmz"), TripFormat.KMZ)
         val app = packageManager.queryIntentActivities(probe, 0).firstOrNull()?.activityInfo?.packageName
         val launch = app?.let { packageManager.getLaunchIntentForPackage(it) }
-        if (launch != null) startActivity(launch) else Toast.makeText(this, R.string.drive_no_map_app, Toast.LENGTH_LONG).show()
+        if (launch != null) startActivity(launch) else exportNotice = R.string.drive_no_map_app
+    }
+
+    /** Google Maps opens no files, so it gets the drive as a link to a route along the same road. */
+    private fun openInGoogleMaps(trip: SavedTrip) = prepare(trip, { MapLinks.googleMaps(TripStore.read(trip.file)) }) { link ->
+        if (link == null) {
+            exportNotice = R.string.map_unreadable
+            return@prepare
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+        } catch (_: ActivityNotFoundException) {
+            exportNotice = R.string.export_no_maps
+        }
+    }
+
+    /** Lets the person pick among the apps on the phone that open a GPX track. */
+    private fun openInMapApp(trip: SavedTrip) = withExport(trip, TripFormat.GPX) { uri ->
+        val open = viewFile(uri, TripFormat.GPX)
+        // Android's chooser opens even with nothing in it, so look first.
+        if (packageManager.queryIntentActivities(open, 0).isEmpty()) exportNotice = R.string.export_no_gpx else startActivity(Intent.createChooser(open, getString(R.string.export_other)))
     }
 
     /** Offers the drive's map file to other apps, to send or save it. */

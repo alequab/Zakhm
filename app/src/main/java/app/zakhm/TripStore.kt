@@ -1,5 +1,6 @@
 package app.zakhm
 
+import app.zakhm.core.RoadShape
 import app.zakhm.core.TripFile
 import app.zakhm.core.TripPoint
 import app.zakhm.core.TripSummary
@@ -7,14 +8,14 @@ import app.zakhm.core.Trips
 import java.io.File
 import java.io.IOException
 
-data class SavedTrip(val file: File, val summary: TripSummary)
+data class SavedTrip(val file: File, val summary: TripSummary, val road: RoadShape = RoadShape.EMPTY)
 
 /**
  * The drives saved on this phone, one small file each. They hold where the car
  * went, so they stay in the app's own storage and leave only when shared.
  */
 class TripStore(private val dir: File) {
-    private class Known(val length: Long, val modified: Long, val summary: TripSummary?)
+    private class Known(val length: Long, val modified: Long, val trip: SavedTrip?)
 
     /** What each file held when last read, so the list doesn't read a hundred drives again after every change. */
     private val known = HashMap<String, Known>()
@@ -27,17 +28,17 @@ class TripStore(private val dir: File) {
             val before = known[file.name]
             val length = file.length()
             val modified = file.lastModified()
-            val summary = if (before != null && before.length == length && before.modified == modified) {
-                before.summary
+            if (before != null && before.length == length && before.modified == modified) {
+                before.trip
             } else {
-                summaryOf(file).also { known[file.name] = Known(length, modified, it) }
+                tripOf(file).also { known[file.name] = Known(length, modified, it) }
             }
-            summary?.let { SavedTrip(file, it) }
         }
     }
 
-    private fun summaryOf(file: File): TripSummary? = try {
-        Trips.summary(read(file))
+    private fun tripOf(file: File): SavedTrip? = try {
+        val points = read(file)
+        Trips.summary(points)?.let { SavedTrip(file, it, RoadShape.of(points)) }
     } catch (_: IOException) {
         null
     }

@@ -54,6 +54,8 @@ class DriveSimulator(
     private val roadRumble: Double = 0.0,
     /** Size of a slowly wandering error in the push along the car, in m/s^2, as real roads and mounts give. */
     private val forwardDrift: Double = 0.0,
+    /** After a stop, GPS keeps saying exactly 0 for this long while the car already moves, then jumps to the real speed. */
+    private val gpsHoldsZeroFor: Double = 0.0,
 ) {
     /** Reports [scale] times the speed of [lag] seconds earlier, [rate] times a second, in whole km/h. */
     data class SimulatedObd(val rate: Double = 5.0, val lag: Double = 0.6, val scale: Double = 1.0)
@@ -85,6 +87,7 @@ class DriveSimulator(
     var gpsEnabled = true
 
     private var nextGpsTime = time
+    private var lastStill = Double.NEGATIVE_INFINITY
     private val pendingFixes = ArrayDeque<SpeedFix>()
 
     /** Runs [seconds] of motion, calling [observe] with the truth after each IMU sample. */
@@ -110,6 +113,7 @@ class DriveSimulator(
         pitch = m.pitch
         speed = (speed + m.accel * dt).coerceAtLeast(0.0)
         val moving = speed > 0.0
+        if (!moving) lastStill = time
 
         // Nose-up rotation is negative about the car's left-pointing y axis.
         val pitchRate = (pitch - previousPitch) / dt
@@ -137,7 +141,8 @@ class DriveSimulator(
         if (time >= nextGpsTime) {
             nextGpsTime += 1.0
             if (gpsEnabled) {
-                val measured = (speedAgo(gpsSpeedLag) + gpsError + random.nextGaussian() * gpsNoise).coerceAtLeast(0.0)
+                val holdsZero = time - lastStill < gpsHoldsZeroFor
+                val measured = if (holdsZero) 0.0 else (speedAgo(gpsSpeedLag) + gpsError + random.nextGaussian() * gpsNoise).coerceAtLeast(0.0)
                 pendingFixes.addLast(SpeedFix(time, measured, gpsReportedAccuracy, 4.0))
             }
         }

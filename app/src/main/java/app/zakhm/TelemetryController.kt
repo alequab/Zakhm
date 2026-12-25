@@ -40,6 +40,7 @@ import app.zakhm.core.SpeedRouter
 import app.zakhm.core.TelemetryEngine
 import app.zakhm.core.TelemetrySnapshot
 import app.zakhm.core.TripFile
+import app.zakhm.core.TripPoint
 import app.zakhm.core.TripRecorder
 import app.zakhm.core.Vec3
 import java.io.BufferedWriter
@@ -78,7 +79,14 @@ data class TelemetryUiState(
     val recordingError: String? = null,
     /** The drives saved on this phone, newest first. */
     val trips: List<SavedTrip> = emptyList(),
+    /** Where the car is now, for the map on this phone. Kept only in memory. */
+    val position: LivePosition? = null,
+    /** The points of the drive being recorded so far; empty when none is. */
+    val road: List<TripPoint> = emptyList(),
 )
+
+/** The latest GPS position, with the way the car was going. */
+data class LivePosition(val latitude: Double, val longitude: Double, val headingDegrees: Float?, val atNanos: Long)
 
 /**
  * Connects the phone's sensors and any car source to [TelemetryEngine]. Everything
@@ -130,7 +138,8 @@ class TelemetryController(private val context: Context) {
     private val tripRecorder = TripRecorder()
     private var tripWriter: BufferedWriter? = null
     private var tripFile: File? = null
-    private var tripPoints = 0
+    private var road = emptyList<TripPoint>()
+    private var position: LivePosition? = null
     private var trips = emptyList<SavedTrip>()
 
     /** Reads the saved drives. A hundred long ones take seconds, which would hold up every sensor reading. */
@@ -195,6 +204,13 @@ class TelemetryController(private val context: Context) {
             val line = DriveLog.gps(location.elapsedRealtimeNanos, speed, speedAccuracy, horizontalAccuracy)
             if (BuildConfig.DEBUG_BUILD) capture.fix(line)
             record(line)
+            position = LivePosition(
+                location.latitude,
+                location.longitude,
+                // Standing still, GPS makes a direction up; the last real one stays.
+                if (location.hasBearing() && (speed ?: 0f) > MIN_HEADING_MPS) location.bearing else position?.headingDegrees,
+                location.elapsedRealtimeNanos,
+            )
             recordPosition(location)
         }
 
@@ -268,6 +284,7 @@ class TelemetryController(private val context: Context) {
     fun start() = handler.post {
         if (running) return@post
         running = true
+        engine.resume()
         DebugLog.log("APP", "started, accelerometer=${sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null} gyroscope=${sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null}")
         sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let {
             sensorManager.registerListener(sensorListener, it, SENSOR_PERIOD_US, handler)
@@ -317,6 +334,7 @@ class TelemetryController(private val context: Context) {
         stopObd()
         handler.removeCallbacks(publisher)
         satellitesUsed = null
+        position = null
         stoppedByLeaving = recorder != null
         stopRecordingNow()
         saveCars()
@@ -370,8 +388,9 @@ class TelemetryController(private val context: Context) {
     private var loggedCalibrationLosses = 0
 
     fun selectCar(id: String) = handler.post {
-        captureActiveCar()
+        leaveActiveCar()
         if (cars.select(id)) applyActiveCar()
+        DebugLog.log("CAR", "user chose ${cars.active.name}")
         saveCars()
         publish()
     }
@@ -500,6 +519,19 @@ class TelemetryController(private val context: Context) {
         cars.updateActive { it.copy(mount = engine.mountCalibration(), peaks = engine.currentPeaks(), learned = engine.learnedCar()) }
     }
 
+    /** The car in use as it was when it took over. */
+    private var carBefore: CarProfile? = null
+
+    /**
+     * Before another car takes over. With the phone's angle worked out on this drive, the phone
+     * hasn't moved, so this was never the car it is in: it gets back what it had, and the
+     * angle goes on with the right one.
+     */
+    private fun leaveActiveCar() {
+        val before = carBefore?.takeIf { it.id == cars.active.id && engine.angleFromThisDrive }
+        if (before == null) captureActiveCar() else cars.updateActive { it.copy(mount = before.mount, peaks = before.peaks, learned = before.learned) }
+    }
+
     private fun saveCars() {
         captureActiveCar()
         saveGpsTrust()
@@ -508,6 +540,7 @@ class TelemetryController(private val context: Context) {
 
     private fun applyActiveCar() {
         val car = cars.active
+        carBefore = car
         engine.loadCar(car.mount, car.peaks, car.learned)
         applyActiveSource()
     }
@@ -522,7 +555,8 @@ class TelemetryController(private val context: Context) {
     }
 
     private fun onCarIdentified(identity: CarIdentity, viaObd: Boolean) {
-        captureActiveCar()
+        val another = cars.cars.any { it.identityKey == identity.key && it.id != cars.active.id }
+        if (another) leaveActiveCar() else captureActiveCar()
         val before = cars.active
         if (cars.selectKnown(identity) != null) {
             DebugLog.log("CAR", "known car ${identity.key}, now using ${cars.active.name}")
@@ -553,7 +587,7 @@ class TelemetryController(private val context: Context) {
     fun saveUnknownCarAsNew() = handler.post {
         val identity = unknownCar ?: return@post
         DebugLog.log("CAR", "user saved ${identity.key} as a new car")
-        captureActiveCar()
+        leaveActiveCar()
         val before = cars.active
         unknownCar = null
         cars.saveAsNew(identity)
@@ -639,7 +673,7 @@ class TelemetryController(private val context: Context) {
     private fun onCarBluetoothConnected(address: String) {
         if (!running || cars.active.bluetoothAddress.equals(address, ignoreCase = true)) return
         if (cars.cars.none { it.bluetoothAddress.equals(address, ignoreCase = true) }) return
-        captureActiveCar()
+        leaveActiveCar()
         val before = cars.active
         cars.selectByBluetooth(address)
         finishIdentifying(before, viaObd = false, R.string.car_notice_bluetooth)
@@ -712,7 +746,7 @@ class TelemetryController(private val context: Context) {
             return
         }
         DebugLog.log("CAR", "another saved car answered over adapter $linkedObd, switching (probing=$probing)")
-        captureActiveCar()
+        leaveActiveCar()
         val before = cars.active
         cars.selectKnown(identity)
         finishIdentifying(before, viaObd = false, R.string.car_notice_recognized)
@@ -827,7 +861,7 @@ class TelemetryController(private val context: Context) {
             "T",
             String.format(
                 Locale.US,
-                "v=%s gps=%s acc=%s obd=%s sig=%s g=%s lo=%s la=%s src=%s act=%s cal=%s stop=%d hand=%d sat=%s",
+                "v=%s gps=%s acc=%s obd=%s sig=%s g=%s lo=%s la=%s src=%s act=%s cal=%s stop=%d hand=%d feel=%d sat=%s",
                 // "-" means no speed yet, so it can't be mistaken for a real reading.
                 s.speedMps?.let { "%.1f".format(Locale.US, it * 3.6) } ?: "-",
                 lastGpsSpeed?.let { "%.1f".format(Locale.US, it * 3.6f) } ?: "-",
@@ -843,6 +877,7 @@ class TelemetryController(private val context: Context) {
                 s.calibration.name.take(1),
                 if (s.stopped) 1 else 0,
                 if (s.phoneInHand) 1 else 0,
+                if (engine.moveFelt) 1 else 0,
                 satellitesUsed?.toString() ?: "-",
             ),
         )
@@ -898,6 +933,8 @@ class TelemetryController(private val context: Context) {
             lastRecording = lastRecording,
             recordingError = recordingError,
             trips = trips,
+            position = position,
+            road = road,
         )
         _state.value = current
         if (BuildConfig.DEBUG_BUILD) logState(current)
@@ -936,7 +973,7 @@ class TelemetryController(private val context: Context) {
         out.newLine()
         tripWriter = out
         tripFile = file
-        tripPoints = 0
+        road = emptyList()
         tripRecorder.reset()
     }
 
@@ -962,7 +999,7 @@ class TelemetryController(private val context: Context) {
             out.newLine()
             // About one a second, so nothing is lost if the app is closed mid-drive.
             out.flush()
-            tripPoints++
+            road = road + point
         } catch (_: IOException) {
             recordingFailed(R.string.recording_error_write)
             stopTrip()
@@ -980,9 +1017,10 @@ class TelemetryController(private val context: Context) {
             false
         }
         // Without at least two places there is no path to show.
-        val empty = tripPoints < 2
+        val empty = road.size < 2
         if (empty) tripFile?.delete()
         tripFile = null
+        road = emptyList()
         if (saved && recordingError == null) showNotice(if (empty) R.string.notice_drive_empty else R.string.notice_drive_saved)
         reloadTrips()
     }
@@ -1044,6 +1082,9 @@ class TelemetryController(private val context: Context) {
         const val OBD_PROBE_RETRY_MS = 60_000L
         const val MAX_TRIP_POSITION_ERROR_M = 50f
         const val NOTICE_MS = 6000L
+
+        /** Under walking pace GPS direction is noise. */
+        const val MIN_HEADING_MPS = 1.5f
         const val KEY_TRUST_ERRORS = "error_squares"
         const val KEY_TRUST_REPORTED = "reported_squares"
         const val KEY_TRUST_SAMPLES = "samples"

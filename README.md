@@ -24,13 +24,13 @@
 
 ## العربية
 
-**زخم** تطبيق أندرويد يعرض سرعة سيارتك وقوة التسارع (G) باستخدام حساسات هاتفك. ويمكنه أيضًا قراءة السرعة من السيارة عبر محوّل OBD-II أو Android Auto. لا يحتاج إلى حساب ولا يعرض إعلانات.
+**زخم** تطبيق أندرويد يعرض سرعة سيارتك وقوة التسارع (G) باستخدام حساسات هاتفك. ويمكنه أيضًا قراءة السرعة من السيارة عبر محوّل OBD-II أو Android Auto، ويرسم الرحلات التي تسجّلها على خريطة خاصة به. لا يحتاج إلى حساب ولا يعرض إعلانات.
 
 <table>
 <tr>
 <td width="33%"><img src="docs/images/dashboard-ar.png" alt="لوحة العدادات بالعربية: السرعة 97 كم/س ودائرة قوة G"><p align="center"><b>لوحة العدادات</b></p></td>
 <td width="33%"><img src="docs/images/settings-ar.png" alt="صفحة الإعدادات بالعربية بمجموعاتها وأيقوناتها"><p align="center"><b>الإعدادات</b></p></td>
-<td width="33%"><img src="docs/images/drives-ar.png" alt="الرحلات المحفوظة مع أزرار الفتح على الخريطة والمشاركة"><p align="center"><b>الرحلات المحفوظة</b></p></td>
+<td width="33%"><img src="docs/images/drives-ar.png" alt="رحلة على خريطة التطبيق ملوّنة حسب السرعة، وتحتها السرعة على طول الطريق"><p align="center"><b>الخريطة</b></p></td>
 </tr>
 </table>
 
@@ -56,28 +56,32 @@
 <td valign="top"><b>قراءات صادقة</b><br>تُعلَّم السرعة كتقدير عند فقدان GPS، ثم تُخفى بعد ثوانٍ قليلة.</td>
 </tr>
 <tr>
-<td valign="top"><b>تسجيل الرحلة والخريطة</b><br>تُحفظ كل رحلة تسجّلها بمسارها وسرعتها وقوة G وارتفاعها، وتفتحها في تطبيقات الخرائط بصيغة KMZ أو GPX: المسار ملوّن حسب السرعة مع دليل للألوان، وعلامات عند الفرملة والتسارع والانعطاف القوي، والتوقفات، وأزمنة الانطلاق من 0 إلى 100، ومسافة كل فرملة قوية، وعلامة عند كل كيلومتر، وأسهم الاتجاه، وأماكن انقطاع GPS أو ضعفه. زر «فتح على الخريطة» يفتحها مباشرة في Google Earth، ويحمل الملف أيضًا شريط زمن وجولة تحليق مع الرحلة وجدارًا ثلاثي الأبعاد يرتفع بارتفاع السرعة ومسارًا ملوّنًا حسب قوة G.</td>
+<td valign="top"><b>خريطة خاصة بالتطبيق</b><br>ترسم طرق الرحلات التي تسجّلها، دون شوارع أخرى ودون تنزيل أي شيء. يمتد الطريق خلف السيارة أثناء التسجيل. افتح رحلة محفوظة لتراها ملوّنة حسب السرعة أو قوة G، مع علامات للانطلاقات والفرملة القوية والانعطافات والتوقفات وأعلى سرعة وانقطاع GPS. المس أي موضع من الطريق لتقرأ قيمه، أو أعد عرض الرحلة.</td>
+<td valign="top"><b>التصدير إلى خرائط أخرى</b><br>افتح الرحلة في Google Earth، أو في خرائط Google على هيئة مسار، أو بصيغة GPX في تطبيقات مثل OsmAnd وOrganic Maps، أو أرسل ملف KMZ أو GPX. يكون ملف KMZ ملوّنًا حسب السرعة مع دليل للألوان، ويحمل العلامات وأسهم الاتجاه وشريطًا زمنيًا وجولة تحليق مع الرحلة وجدارًا ثلاثي الأبعاد يرتفع بارتفاع السرعة ومسارًا ملوّنًا حسب قوة G.</td>
+</tr>
+<tr>
 <td valign="top"><b>تحديث من داخل التطبيق</b><br>إشعار عند صدور إصدار جديد، وتنزيل موثَّق بضغطة، ويبقى التثبيت بموافقتك.</td>
-</tr>
-<tr>
 <td valign="top"><b>مظهر لكل سيارة</b><br>ثمانية ألوان جاهزة أو ألوانك الخاصة، ويتغيّر المظهر مع تغيّر السيارة وتبقى الأرقام واضحة.</td>
+</tr>
+<tr>
 <td valign="top"><b>ملاحظة تحريك الهاتف</b><br>إذا تحرّك الهاتف أثناء القيادة، يلاحظ التطبيق ذلك ويعيد المعايرة بدل عرض قراءات خاطئة.</td>
-</tr>
-<tr>
 <td valign="top"><b>الهاتف في اليد</b><br>عندما تمسك الهاتف، تتوقف قراءة قوة G وأعلى القيم خلال أقل من ثانية، ثم تعود بعد أن تعيده إلى الحامل.</td>
+</tr>
+<tr>
 <td valign="top"><b>يتعلّم كل سيارة</b><br>يقيس تأخر سرعة OBD-II وGPS، ومقدار خطأ عداد السرعة، واهتزاز السيارة واقفة وسائرة، ويحفظ ذلك لكل سيارة. ويتعلّم أيضًا دقة GPS الحقيقية في هاتفك بمقارنته بسرعة السيارة.</td>
-</tr>
-<tr>
 <td valign="top"><b>OBD-II أسرع</b><br>طلبات أسرع واتصال Bluetooth LE بأولوية عالية، فتصل قراءات السرعة عدة مرات في الثانية.</td>
+</tr>
+<tr>
 <td valign="top"><b>قطع اتصال OBD-II</b><br>زر في الإعدادات يحرر المحوّل لتطبيق آخر، ثم يعيد الاتصال متى شئت.</td>
-</tr>
-<tr>
 <td valign="top"><b>إعدادات مرتبة</b><br>مجموعات بأيقونات تعرض قيمتها الحالية، وتفتح كل واحدة صفحة كاملة، بعمودين في الوضع الأفقي.</td>
-<td valign="top"><b>دليل الاستخدام</b><br>خمس خطوات قصيرة في أعلى الإعدادات تشرح التثبيت ومصدر السرعة والقيادة وملء الشاشة وحفظ الرحلات.</td>
 </tr>
 <tr>
-<td valign="top"><b>وضع القيادة</b><br>زر المقود في الأعلى: بعد 20 ثانية دون لمس تبقى السرعة وقوة G والحالة وزر التسجيل فقط، ولمسة تعيد الباقي. وزر التسجيل حاضر في اللوحة وفي ملء الشاشة.</td>
-<td valign="top"><b>معايرة أسرع</b><br>يعرف التطبيق اتجاه الأسفل من ثوانٍ قليلة من القيادة دون انتظار توقف، ويثبت على زاوية السيارة المحفوظة عند كل توقف. وعند إيقاف Bluetooth يعرض زرًا لتشغيله وينتظر بهدوء.</td>
+<td valign="top"><b>دليل الاستخدام</b><br>خمس خطوات قصيرة في الإعدادات تشرح تثبيت الهاتف ومصدر السرعة والقيادة وملء الشاشة وحفظ الرحلات.</td>
+<td valign="top"><b>وضع القيادة</b><br>زر من الأزرار في أسفل الشاشة. تبقى السرعة وقوة G والحالة وزر التسجيل فقط، فورًا ثم بعد كل 20 ثانية دون لمس، ولمسة تعيد الباقي. وزر التسجيل حاضر في اللوحة وفي ملء الشاشة.</td>
+</tr>
+<tr>
+<td valign="top"><b>معايرة أسرع</b><br>يعرف التطبيق اتجاه الأسفل من ثوانٍ قليلة من القيادة دون انتظار توقف. ويقارن الزاوية المحفوظة للسيارة بما يشعر به الهاتف قبل أن يستعملها، ويثبّتها عند كل توقف. وإذا كان Bluetooth متوقفًا، يعرض زرًا لتشغيله وينتظر بهدوء.</td>
+<td valign="top"><b>السرعة عند الانطلاق</b><br>بعد التوقف، قد يبقى GPS الهاتف على الصفر بضع ثوانٍ والسيارة تتحرك. يشعر التطبيق بدفعة الانطلاق فيعرض السرعة قبل GPS، إذا كان في الهاتف جيروسكوب.</td>
 </tr>
 </table>
 
@@ -99,15 +103,20 @@
 
 لتغيير الألوان، افتح الإعدادات ثم **السيارة** ثم **المظهر**.
 
-**حفظ رحلة وفتحها على الخريطة:**
+**حفظ رحلة ورؤيتها على الخريطة:**
 
-1. اضغط النقطة الحمراء في أعلى الشاشة، وأبقِ التطبيق مفتوحًا على الشاشة أثناء القيادة، فمغادرته تنهي التسجيل.
-2. اضغطها مرة أخرى عند الوصول، فتظهر الرحلة في الإعدادات ثم **الرحلات**.
-3. اضغط **فتح على الخريطة** لتراها في Google Earth، ويجب أن يكون مثبّتًا على الهاتف. لا يفتح تطبيق خرائط Google هذه الملفات.
-4. اضغط أي علامة لترى بطاقتها، مثل زمن الانطلاق من 0 إلى 100 أو مسافة الفرملة أو مدة التوقف. وتجد كل طبقة في قائمة الرحلة في Google Earth: **الانطلاقات** و**التوقفات** و**علامات المسافة** و**الاتجاه** و**انقطاع إشارة GPS** و**GPS ضعيف**.
-5. لرؤية جدار السرعة، فعّل **جدار السرعة (ثلاثي الأبعاد)** من قائمة الرحلة ثم أمل العرض. ولتلوين المسار حسب قوة G، فعّل **المسار حسب قوة G**. وللتحليق مع الرحلة، شغّل **التحليق مع الرحلة**.
+1. اضغط **تسجيل** في أسفل الشاشة، وأبقِ التطبيق مفتوحًا على الشاشة أثناء القيادة، فمغادرته تنهي التسجيل. ولترى الطريق يمتد خلف السيارة، اضغط **الخريطة** قبل أن تنطلق.
+2. عند الوصول، اضغط **إيقاف التسجيل** على الخريطة، أو زر التسجيل مرة أخرى في اللوحة. تجد كل رحلاتك في **الخريطة** تحت **الرحلات المحفوظة**.
+3. افتح رحلة، ثم المس الطريق أو الأعمدة التي تحته لتقرأ السرعة وقوة G في ذلك المكان. ويعيد زر التشغيل عرض الرحلة. واختر من **السرعة** و**قوة G** ما تدل عليه الألوان: الأزرق للأبطأ أو الأضعف، والأحمر للأسرع أو الأقوى.
+4. اضغط **تصدير إلى Google Earth أو خريطة أخرى**، ثم اختر الوجهة:
+   - &rlm;**Google Earth:** يجب أن يكون مثبّتًا على الهاتف.
+   - **خرائط Google:** لا تفتح ملفات الرحلات، فتحصل على مسار يمر بأماكن على طول الطريق، عددها 11 على الأكثر، وترسم طريقها بينها بنفسها.
+   - **تطبيق خرائط آخر:** يفتح الرحلة بصيغة GPX في تطبيق مثل OsmAnd أو Organic Maps.
+   - &rlm;**KMZ** و**GPX:** لإرسال الملف أو حفظه، إلى حاسوب مثلًا.
+5. في Google Earth، اضغط أي علامة لترى بطاقتها، مثل زمن الانطلاق من 0 إلى 100 أو مسافة الفرملة أو مدة التوقف. وتجد كل طبقة في قائمة الرحلة: **الانطلاقات** و**التوقفات** و**علامات المسافة** و**الاتجاه** و**انقطاع إشارة GPS** و**GPS ضعيف**.
+6. لرؤية جدار السرعة، فعّل **جدار السرعة (ثلاثي الأبعاد)** من قائمة الرحلة ثم أمل العرض. ولتلوين المسار حسب قوة G، فعّل **المسار حسب قوة G**. وللتحليق مع الرحلة، شغّل **التحليق مع الرحلة**.
 
-يحفظ Google Earth كل رحلة يفتحها، فإذا فتحت الرحلة نفسها مرة ثانية يسألك زخم: فتح Google Earth لتجدها في قائمته، أو إرسال نسخة جديدة. ولإرسال الملف إلى حاسوب أو تطبيق خرائط آخر، اضغط **مشاركة** ثم اختر KMZ أو GPX. يحمل ملف KMZ رموزه ودليل ألوانه في داخله، فتظهر دون إنترنت.
+يحفظ Google Earth كل رحلة يفتحها، ولا يفتح الملف نفسه مرتين. فإذا كانت الرحلة موجودة فيه، تعرض صفحة التصدير **فتح Google Earth** لتجدها في قائمته، أو **نسخة جديدة**. يحمل ملف KMZ رموزه ودليل ألوانه في داخله، فتظهر دون إنترنت.
 
 ### كيف يعمل
 
@@ -125,18 +134,20 @@ flowchart RL
 ### السلامة والخصوصية
 
 - **لا تستخدم التطبيق أثناء القيادة.** جهّزه قبل الانطلاق، ودع أحد الركاب يتعامل مع الهاتف أثناء سير السيارة.
-- **ثبّت الهاتف في حامل متين.** فالحامل المهتز يضيف أخطاء لا يزيلها التطبيق بالكامل.
-- **موقعك لا يخرج من هاتفك.** يُستخدم لقراءة سرعة GPS، ولحفظ مسار الرحلة وارتفاعها عندما تسجّلها فقط، ولا يُرسل إلى أي جهة.
-- **بياناتك على هاتفك.** تبقى السيارات المحفوظة، بما فيها رقم الهيكل وعنوان محوّل البلوتوث، في مساحة التخزين الخاصة بالتطبيق. تحتوي الرحلات المحفوظة على مسار السيارة، فتبقى في مساحة التطبيق الخاصة ولا تغادر الهاتف إلا إذا شاركت إحداها. أما ملف البيانات الخام للحساسات فلا يحتوي على موقع أو رقم هيكل.
-- **الإنترنت للتحديثات فقط.** عند كل تشغيل وكل 12 ساعة في الخلفية، يسأل التطبيق خادم التحديث عن أحدث إصدار، ولا يُنزّل التحديث إلا إذا ضغطت تحديث. لا ترسل هذه الطلبات أي بيانات حساسات أو موقع، لكن يمكن للخادم رؤية عنوان IP الخاص بك كما في أي طلب عبر الإنترنت.
+- **ثبّت الهاتف في حامل متين.** فالحامل المهتز يضيف أخطاء لا يستطيع التطبيق إزالتها بالكامل.
+- **موقعك يبقى في هاتفك ما لم تصدّر رحلة.** يُستخدم لقراءة سرعة GPS، ولإظهار السيارة على خريطة التطبيق، ولحفظ مسار الرحلة وارتفاعها عندما تسجّلها فقط. ولا تُنزّل الخريطة شيئًا ولا ترسل شيئًا. وعندما تصدّر رحلة، يحصل التطبيق الذي تختاره على مسارها. وإذا اخترت خرائط Google، فتُرسَل إلى Google أماكن على طول الطريق، عددها 11 على الأكثر.
+- **بياناتك على هاتفك.** تبقى السيارات المحفوظة، بما فيها رقم الهيكل وعنوان محوّل البلوتوث، في مساحة التخزين الخاصة بالتطبيق. تحتوي الرحلات المحفوظة على مسار السيارة، فتبقى في مساحة التطبيق الخاصة ولا تغادر الهاتف إلا إذا صدّرت إحداها. أما ملف البيانات الخام للحساسات فلا يحتوي على موقع أو رقم هيكل.
+- **الإنترنت للتحديثات فقط.** عند كل تشغيل وكل 12 ساعة في الخلفية، يسأل التطبيق خادم التحديث عن أحدث إصدار، ولا يُنزّل التحديث إلا إذا ضغطت **تحديث**. لا ترسل هذه الطلبات أي بيانات حساسات أو موقع، لكن يمكن للخادم رؤية عنوان IP الخاص بك كما في أي طلب عبر الإنترنت.
 
 ### ما يجب معرفته
 
-- جرى تشغيل التطبيق على هاتف بنظام أندرويد 13 وفي رحلات حقيقية قليلة، واجتازت حساباته الاختبارات على رحلات محاكاة. لكن لم تُقارَن دقته بعد بجهاز قياس مرجعي.
+- جرى تشغيل التطبيق على هاتفين بنظامَي أندرويد 13 و17 وفي رحلات حقيقية قليلة، واجتازت حساباته الاختبارات على رحلات محاكاة. لكن لم تُقارَن دقته بعد بجهاز قياس مرجعي.
+- الخريطة وخيارات التصدير الجديدة وعرض السرعة عند الانطلاق جديدة في الإصدار 1.7.0. وقد اختُبرت على رحلات مسجّلة ورحلات محاكاة، ولم تُختبر بعد في رحلة جديدة. وفي 10 تسجيلات قصيرة من رحلات حقيقية، كان الخطأ المعتاد في السرعة دون OBD-II نحو 2.3 كم/س مقارنة بسرعة السيارة نفسها، بعد أن كان 3.2 كم/س.
+- لم يُجرَّب بعد فتح رحلة في خرائط Google أو OsmAnd أو Organic Maps على هاتف.
 - في رحلة قصيرة، قرأ التطبيق السرعة ورقم الهيكل من سيارة حقيقية عبر محوّل OBD-II يعمل بتقنية Bluetooth LE. ولم تُجرَّب المحوّلات الكلاسيكية ولا Android Auto مع جهاز أو سيارة حقيقية.
 - في رحلة حقيقية مدتها نحو 80 دقيقة، لاحظ التطبيق تحريك الهاتف في المرات التي فُحصت، وكانت قوة G الأمامية قريبة مما تدل عليه تغيرات سرعة GPS.
 - في رحلة قصيرة مع محوّل OBD-II، وصلت سرعة السيارة نحو 6 مرات في الثانية. وكان فرق سرعة GPS عن سرعة السيارة 1.6 كم/س في المتوسط، لكنه بلغ 10.8 كم/س والسيارة واقفة.
-- قد يعرض GPS سرعة صغيرة والسيارة واقفة، فتظهر تلك السرعة لبضع ثوانٍ قبل أن يلاحظ التطبيق التوقف. ويستعمل التطبيق اهتزاز السيارة لتصحيح ذلك بعد أن يتعلّم الفرق بوضوح. وفي رحلة مدتها 16 دقيقة، لم يعدّ السيارة واقفة وهي تسير ولا مرة.
+- قد يعرض GPS سرعة صغيرة والسيارة واقفة، فتظهر تلك السرعة لبضع ثوانٍ قبل أن يلاحظ التطبيق التوقف. ويستعمل التطبيق اهتزاز السيارة لتصحيح ذلك بعد أن يتعلّم الفرق بوضوح. وفي رحلة مدتها 16 دقيقة، لم يعدّ السيارة واقفة وهي تسير قط.
 - يحاول التطبيق أيضًا سماع سرعة العجلات التي تبثها بعض السيارات من تلقاء نفسها، ولا يستخدمها إلا بعد مطابقتها لسرعة السيارة. ولم تُسمع في السيارة التي جُرّب عليها.
 - لا يستطيع Android Auto التمييز بين سيارتين من الطراز والسنة نفسيهما. أما OBD-II فيستطيع ذلك إذا كانت السيارة تشارك رقم هيكلها.
 - فُتحت ملفات الرحلات في Google Earth على هاتف أندرويد بالعربية والإنجليزية، فظهرت كل الطبقات ودليل الألوان والبطاقات. وعلى الويب ظهر المسار والعلامات وجدار السرعة في الإصدارات السابقة، لكن بطاقات الدفعات القوية لا تُفتح أثناء الجولة هناك. ولم يُجرَّب ملف KMZ على الويب بعد، ولا جدار السرعة والجولة على الهاتف.
@@ -186,7 +197,11 @@ flowchart RL
 | `core/StillnessModel.kt` | اهتزاز السيارة واقفة وسائرة |
 | `ObdLinks.kt` | الاتصال بالمحوّل بالبلوتوث الكلاسيكي وBluetooth LE |
 | `car/SpeedCarAppService.kt` | شاشة Android Auto |
-| `TelemetryScreen.kt` | شاشات التطبيق |
+| `core/Road.kt` | طريق الرحلة والعلامات عليه |
+| `core/TripExport.kt` | ملفات KMZ وGPX |
+| `TelemetryScreen.kt` | لوحة العدادات |
+| `MapScreen.kt` | الخريطة والرحلات المحفوظة والتصدير |
+| `RoadMesh.kt` | رسم الطرق بسرعة تكفي لتتبع الإصبع |
 | &lrm;`app/src/test/`&lrm; | الاختبارات |
 
 </details>
@@ -203,13 +218,13 @@ flowchart RL
 
 ## English
 
-**Zakhm** (زخم, meaning "momentum") is an Android app that shows your car's speed and G-force using your phone's sensors. It can also read speed from the car through an OBD-II adapter or Android Auto. No account and no ads.
+**Zakhm** (زخم, meaning "momentum") is an Android app that shows your car's speed and G-force using your phone's sensors. It can also read speed from the car through an OBD-II adapter or Android Auto, and it draws the drives you record on a map of its own. No account and no ads.
 
 <table>
 <tr>
 <td width="33%"><img src="docs/images/dashboard-en.png" alt="The dashboard: 97 km/h and the G-force circle"><p align="center"><b>Dashboard</b></p></td>
 <td width="33%"><img src="docs/images/settings-en.png" alt="The settings page with its groups and icons"><p align="center"><b>Settings</b></p></td>
-<td width="33%"><img src="docs/images/drives-en.png" alt="Saved drives with Open on map and share buttons"><p align="center"><b>Saved drives</b></p></td>
+<td width="33%"><img src="docs/images/drives-en.png" alt="A drive on the app's map, coloured by speed, with the speed all along the road under it"><p align="center"><b>Map</b></p></td>
 </tr>
 </table>
 
@@ -235,28 +250,32 @@ flowchart RL
 <td valign="top"><b>Honest readings</b><br>Speed is marked as an estimate when GPS is lost, then hidden after a few seconds.</td>
 </tr>
 <tr>
-<td valign="top"><b>Drive recording and map</b><br>Each drive you record is saved with its path, speed, G-force and height. Open it in map apps as KMZ or GPX: the path is coloured by speed with a colour legend, with markers at hard braking, acceleration and cornering, stops, 0–100 km/h times, the distance of each hard braking, a post at every kilometre, direction arrows, and where GPS was lost or weak. "Open on map" opens it straight in Google Earth, and the file also carries a timeline, a fly-along tour, a 3D wall that rises with the speed, and a path coloured by G-force.</td>
+<td valign="top"><b>The app's own map</b><br>Draws the roads of the drives you record, with no other streets and nothing to download. The road grows behind the car while you record. Open a saved drive to see it coloured by speed or G-force, with marks for launches, hard braking, turns, stops, top speed and lost GPS. Touch the road to read any place on it, or play the drive back.</td>
+<td valign="top"><b>Export to other maps</b><br>Open a drive in Google Earth, as a route in Google Maps, or as a GPX track in apps such as OsmAnd and Organic Maps, or send the KMZ or GPX file. The KMZ is coloured by speed with a colour legend, and carries the marks, direction arrows, a timeline, a fly-along tour, a 3D wall that rises with the speed, and a path coloured by G-force.</td>
+</tr>
+<tr>
 <td valign="top"><b>In-app updates</b><br>A notification when a new version is out, a verified one-tap download, and you approve the install.</td>
-</tr>
-<tr>
 <td valign="top"><b>A theme for each car</b><br>Eight ready-made colours or your own. The theme switches with the car, and the numbers stay clear.</td>
+</tr>
+<tr>
 <td valign="top"><b>Notices a moved phone</b><br>If the phone moves during a drive, the app notices and calibrates again instead of showing wrong readings.</td>
-</tr>
-<tr>
 <td valign="top"><b>Phone in hand</b><br>When you hold the phone, G-force and peaks pause within a second, and come back once it's in the mount again.</td>
+</tr>
+<tr>
 <td valign="top"><b>Learns each car</b><br>Measures how late OBD-II and GPS speeds are, how far off the speedometer reads, and how the car shakes parked and rolling, and keeps it per car. It also learns how accurate your phone's GPS really is, by comparing it with the car's speed.</td>
-</tr>
-<tr>
 <td valign="top"><b>Faster OBD-II</b><br>Quicker requests and a high-priority Bluetooth LE link, so car speed arrives several times a second.</td>
+</tr>
+<tr>
 <td valign="top"><b>Disconnect OBD-II</b><br>A settings button frees the adapter for another app, then connects again when you want.</td>
-</tr>
-<tr>
 <td valign="top"><b>Tidy settings</b><br>Groups with icons that show their current value, each opening a full page, in two columns in landscape.</td>
-<td valign="top"><b>How-to guide</b><br>Five short steps at the top of settings: mounting, speed source, driving, full screen and saving drives.</td>
 </tr>
 <tr>
-<td valign="top"><b>Drive mode</b><br>The steering-wheel button at the top: after 20 seconds untouched only speed, G-force, status and the record button stay, and a touch brings the rest back. The record button is on the dashboard and in full screen.</td>
-<td valign="top"><b>Faster calibration</b><br>The app finds which way is down from a few seconds of driving, without waiting for a stop, and settles a saved car's angle at each stop. With Bluetooth off it shows a button to turn it on and waits quietly.</td>
+<td valign="top"><b>How-to guide</b><br>Five short steps in settings: mounting, speed source, driving, full screen and saving drives.</td>
+<td valign="top"><b>Drive mode</b><br>One of the buttons at the bottom of the screen. Only speed, G-force, status and the record button stay, at once and again after every 20 seconds untouched, and a touch brings the rest back. The record button is on the dashboard and in full screen.</td>
+</tr>
+<tr>
+<td valign="top"><b>Faster calibration</b><br>The app finds which way is down from a few seconds of driving, without waiting for a stop. It compares a saved car's angle with what the phone feels before using it, and settles that angle at each stop. With Bluetooth off it shows a button to turn it on and waits quietly.</td>
+<td valign="top"><b>Speed as you pull away</b><br>After a stop, a phone's GPS can keep saying 0 for a few seconds while the car already moves. The app feels the car pull away and shows the speed before GPS does, if the phone has a gyroscope.</td>
 </tr>
 </table>
 
@@ -278,15 +297,20 @@ If you move the phone in its mount, the app will usually calibrate again by itse
 
 To change the colours, open settings, then **Car**, then **Theme**.
 
-**Saving a drive and opening it on a map:**
+**Saving a drive and seeing it on the map:**
 
-1. Tap the red dot at the top of the screen. Keep the app open on screen while you drive: leaving it ends the recording.
-2. Tap it again when you arrive. The drive appears in settings, under **Drives**.
-3. Tap **Open on map** to see it in Google Earth, which must be installed on the phone. Google Maps can't open these files.
-4. Tap any marker to see its card, such as a 0–100 time, a braking distance or how long a stop was. Each layer is in the drive's list in Google Earth: **Launches**, **Stops**, **Distance posts**, **Direction**, **GPS signal lost** and **Weak GPS**.
-5. To see the speed wall, turn on **Speed wall (3D)** in the drive's list, then tilt the view. To colour the path by G-force, turn on **Path by G-force**. To fly along the drive, play **Fly along the drive**.
+1. Tap **Record** at the bottom of the screen. Keep the app open on screen while you drive: leaving it ends the recording. To see the road grow behind the car, tap **Map** before you set off.
+2. When you arrive, tap **Stop recording** on the map, or the record button again on the dashboard. All your drives are in **Map**, under **Saved drives**.
+3. Open a drive, then touch the road, or the bars under it, to read the speed and G-force at that place. The play button plays the drive back. Choose what the colours show with **Speed** and **G-force**: blue is the slowest or weakest, red the fastest or strongest.
+4. Tap **Export to Google Earth or another map**, then choose where it goes:
+   - **Google Earth:** it must be installed on the phone.
+   - **Google Maps:** it can't open drive files, so it gets a route through up to 11 places along the road, and draws its own way between them.
+   - **Another map app:** opens the drive as a GPX track, for example OsmAnd or Organic Maps.
+   - **KMZ** and **GPX:** to send or save the file, to a computer for example.
+5. In Google Earth, tap any marker to see its card, such as a 0–100 time, a braking distance or how long a stop was. Each layer is in the drive's list: **Launches**, **Stops**, **Distance posts**, **Direction**, **GPS signal lost** and **Weak GPS**.
+6. To see the speed wall, turn on **Speed wall (3D)** in the drive's list, then tilt the view. To colour the path by G-force, turn on **Path by G-force**. To fly along the drive, play **Fly along the drive**.
 
-Google Earth keeps every drive it opens, so opening the same drive a second time asks whether to open Google Earth and find it in its list, or send a new copy. To send the file to a computer or another map app, tap **Share**, then choose KMZ or GPX. A KMZ carries its own icons and colour legend, so they show without internet.
+Google Earth keeps every drive it opens, and won't open the same file twice. For a drive it already has, the export page offers **Open Google Earth**, to find it in its list, or **New copy**. A KMZ carries its own icons and colour legend, so they show without internet.
 
 ### How it works
 
@@ -301,13 +325,15 @@ flowchart LR
 
 - **Don't use the app while driving.** Set it up before you leave, and let a passenger handle the phone while the car is moving.
 - **Use a firm mount.** A shaky mount adds errors the app can't fully remove.
-- **Your location stays on your phone.** It's used to read GPS speed, and to save a drive's path and height only while you record one. It's never sent anywhere.
-- **Your data stays on your phone.** Saved cars, including any VIN or Bluetooth adapter address, stay in the app's private storage. Saved drives hold the car's path, so they stay in the app's private storage and leave the phone only when you share one. The raw sensor data file contains no position or VIN.
-- **Internet for updates only.** Each time it starts and every 12 hours in the background, the app asks an update server for the newest version, and only downloads it if you tap Update. These requests send no sensor or location data, though the server can see your IP address, as with any internet request.
+- **Your location stays on your phone unless you export a drive.** It's used to read GPS speed, to show the car on the app's map, and to save a drive's path and height only while you record one. The map downloads nothing and sends nothing. When you export a drive, the app you choose gets its path. If you choose Google Maps, up to 11 places along the road are sent to Google.
+- **Your data stays on your phone.** Saved cars, including any VIN or Bluetooth adapter address, stay in the app's private storage. Saved drives hold the car's path, so they stay in the app's private storage and leave the phone only when you export one. The raw sensor data file contains no position or VIN.
+- **Internet for updates only.** Each time it starts and every 12 hours in the background, the app asks an update server for the newest version, and only downloads it if you tap **Update**. These requests send no sensor or location data, though the server can see your IP address, as with any internet request.
 
 ### Good to know
 
-- The app has run on an Android 13 phone and on a few real drives, and its calculations pass tests on simulated drives. Its accuracy hasn't been compared with a reference instrument yet.
+- The app has run on two phones, with Android 13 and 17, and on a few real drives, and its calculations pass tests on simulated drives. Its accuracy hasn't been compared with a reference instrument yet.
+- The map, the new export choices and the speed as you pull away are new in 1.7.0. They were tested on recorded and simulated drives, not yet on a new drive. In 10 short recordings from real drives, the usual speed error without OBD-II was about 2.3 km/h against the car's own speed, down from 3.2 km/h.
+- Opening a drive in Google Maps, OsmAnd or Organic Maps hasn't been tried on a phone yet.
 - On a short drive, the app read speed and the VIN from a real car through a Bluetooth LE OBD-II adapter. Classic adapters and Android Auto haven't been tried with a real device or car.
 - On a real drive of about 80 minutes, the app noticed the moved phone in the cases checked, and forward G closely followed what GPS speed changes showed.
 - On a short drive with an OBD-II adapter, car speed arrived about 6 times a second. GPS speed was 1.6 km/h off the car's on average, but up to 10.8 km/h while parked.
@@ -357,7 +383,11 @@ The APK is written to `app/build/outputs/apk/debug/`. Builds from source don't i
 | `core/StillnessModel.kt` | The car's vibration when parked and rolling |
 | `ObdLinks.kt` | Classic Bluetooth and Bluetooth LE adapter connections |
 | `car/SpeedCarAppService.kt` | Android Auto screen |
-| `TelemetryScreen.kt` | The app's screens |
+| `core/Road.kt` | A drive's road and the marks along it |
+| `core/TripExport.kt` | KMZ and GPX files |
+| `TelemetryScreen.kt` | The dashboard |
+| `MapScreen.kt` | The map, saved drives and export |
+| `RoadMesh.kt` | Draws roads fast enough to follow a finger |
 | `app/src/test/` | Tests |
 
 </details>

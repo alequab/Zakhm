@@ -74,15 +74,16 @@ class SpeedFilter {
      * Applies a measurement of what the speed was at the fix's timestamp.
      *
      * @param predictedAtFix our own estimate for that same moment.
+     * @param certain however far off it is, the measurement isn't noise.
      * @return true if the measurement was used.
      */
-    fun update(measured: Double, measurementSigma: Double, predictedAtFix: Double = speed): Boolean {
-        val used = apply(measured, measurementSigma, predictedAtFix)
+    fun update(measured: Double, measurementSigma: Double, predictedAtFix: Double = speed, certain: Boolean = false): Boolean {
+        val used = apply(measured, measurementSigma, predictedAtFix, certain)
         if (used) sigmaAtReading = sigma
         return used
     }
 
-    private fun apply(measured: Double, measurementSigma: Double, predictedAtFix: Double): Boolean {
+    private fun apply(measured: Double, measurementSigma: Double, predictedAtFix: Double, certain: Boolean): Boolean {
         val r = measurementSigma * measurementSigma
         if (!initialized) {
             speed = measured
@@ -96,7 +97,7 @@ class SpeedFilter {
         val s = pvv + r
         if (abs(innovation) > GATE_SIGMAS * sqrt(s) + GATE_MARGIN) {
             // One wild fix is noise; several in a row mean we are the ones who are wrong.
-            if (++rejectedInARow < MAX_REJECTED_IN_A_ROW) return false
+            if (!certain && ++rejectedInARow < MAX_REJECTED_IN_A_ROW) return false
             cumulativeCorrection += measured - speed
             speed = measured
             pvv = r

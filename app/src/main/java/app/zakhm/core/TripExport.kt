@@ -139,24 +139,12 @@ object TripExport {
         val href get() = "files/$file"
     }
 
-    /** Slow to fast, as `RRGGBB`. */
-    private val SPEED_COLOURS = listOf("2B6CFF", "00A6E0", "00B894", "5BC236", "C8D21E", "FFB300", "FF6A00", "E81E1E")
-    private val EVENT_COLOURS = mapOf(
-        GEventKind.SPEEDING_UP to "2ECC71",
-        GEventKind.BRAKING to "E81E1E",
-        GEventKind.LEFT_TURN to "FFB300",
-        GEventKind.RIGHT_TURN to "FFB300",
-    )
-
-    /** Gentle to hard, for the path coloured by G-force, with where each colour begins. */
-    private val G_COLOURS = listOf("2B6CFF", "00B894", "C8D21E", "FF6A00", "E81E1E")
-    private val G_STEPS = listOf(0.0, 0.1, 0.2, 0.3, 0.4)
+    private val SPEED_COLOURS = RoadColours.SPEED
+    private val EVENT_COLOURS = RoadColours.EVENTS
+    private val G_COLOURS = RoadColours.G_FORCE
 
     /** Worse than this, GPS may put the path on the wrong side of the road. */
     private const val WEAK_GPS_M = 15.0
-
-    /** Never divides the colours finer than this, so a crawl in traffic isn't painted red. */
-    private const val MIN_TOP_SPEED_MPS = 8.0
 
     /** The tour looks at the car from this far behind and above, in metres and degrees. */
     private const val TOUR_RANGE_M = 320.0
@@ -189,9 +177,6 @@ object TripExport {
     /** The legend's width on screen; Earth on a phone multiplies it by the screen density. */
     private const val LEGEND_WIDTH = 130
 
-    /** Distance posts: one per unit, unless that would be more than [MAX_POSTS]. */
-    private const val MAX_POSTS = 60
-
     private enum class Pin(val id: String) { START("start"), END("end"), TOP_SPEED("topspeed") }
 
     /** One value a marker carries: a fixed key for programs, and words for people. */
@@ -211,26 +196,13 @@ object TripExport {
     /** A run of the path in one colour; it shares its end points with its neighbours. */
     private class Stretch(val band: Int, val points: List<TripPoint>)
 
-    private class SpeedBands(points: List<TripPoint>, private val text: TripText) {
-        private val step = maxOf(points.maxOfOrNull { it.speedMps ?: 0.0 } ?: 0.0, MIN_TOP_SPEED_MPS) / SPEED_COLOURS.size
-
-        fun band(p: TripPoint) = ((p.speedMps ?: 0.0) / step).toInt().coerceIn(0, SPEED_COLOURS.lastIndex)
-
-        fun name(i: Int) = "%.0f–%.0f %s".format(Locale.US, i * step * text.speedFactor, (i + 1) * step * text.speedFactor, text.speedUnit)
-    }
-
-    private fun gBand(p: TripPoint): Int {
-        val g = Trips.combinedG(p) ?: 0.0
-        return G_STEPS.indexOfLast { g >= it }.coerceAtLeast(0)
-    }
-
-    private fun gBandName(i: Int) =
-        if (i == G_STEPS.lastIndex) "≥ %.1f G".format(Locale.US, G_STEPS[i]) else "%.1f–%.1f G".format(Locale.US, G_STEPS[i], G_STEPS[i + 1])
+    private fun SpeedBands.name(i: Int, text: TripText) =
+        "%.0f–%.0f %s".format(Locale.US, i * step * text.speedFactor, (i + 1) * step * text.speedFactor, text.speedUnit)
 
     /** The speed colours of this drive, for the picture the map shows in its corner. */
     fun legend(points: List<TripPoint>, text: TripText): TripLegend {
-        val bands = SpeedBands(points, text)
-        return TripLegend(text.speedLabel, SPEED_COLOURS.indices.reversed().map { SPEED_COLOURS[it] to bands.name(it) })
+        val bands = SpeedBands.of(points)
+        return TripLegend(text.speedLabel, SPEED_COLOURS.indices.reversed().map { SPEED_COLOURS[it] to bands.name(it, text) })
     }
 
     /** The drive as a KMZ: the KML first, then [pictures] by [Picture.file]. */
@@ -253,7 +225,7 @@ object TripExport {
      * it shows [Picture.LEGEND] in the corner.
      */
     fun kml(points: List<TripPoint>, text: TripText, legendSize: Pair<Int, Int>? = null): String {
-        val bands = SpeedBands(points, text)
+        val bands = SpeedBands.of(points)
         val out = StringBuilder()
         out.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
         out.append("<kml xmlns=\"http://www.opengis.net/kml/2.2\" xmlns:gx=\"http://www.google.com/kml/ext/2.2\">\n<Document>\n")
@@ -298,10 +270,10 @@ object TripExport {
             }
         }
 
-        val speedStretches = stretches(points, bands::band)
-        folder(out, text, text.speedFolder, oneLine = true, snippet = "${bands.name(0)} … ${bands.name(SPEED_COLOURS.lastIndex)}") {
+        val speedStretches = stretches(points) { bands.band(it.speedMps) }
+        folder(out, text, text.speedFolder, oneLine = true, snippet = "${bands.name(0, text)} … ${bands.name(SPEED_COLOURS.lastIndex, text)}") {
             for (stretch in speedStretches) {
-                out.append(stretchPlacemark(stretch, bands.name(stretch.band), "speed", text))
+                out.append(stretchPlacemark(stretch, bands.name(stretch.band, text), "speed", text))
                 line(out, stretch.points)
             }
         }
@@ -401,9 +373,9 @@ object TripExport {
         }
 
         // Off at first, so the speed colours stay the main picture.
-        folder(out, text, text.gLayerName, visible = false, oneLine = true, snippet = "${gBandName(0)} … ${gBandName(G_STEPS.lastIndex)}") {
-            for (stretch in stretches(points, ::gBand)) {
-                out.append(stretchPlacemark(stretch, gBandName(stretch.band), "g", text))
+        folder(out, text, text.gLayerName, visible = false, oneLine = true, snippet = "${RoadColours.gBandName(0)} … ${RoadColours.gBandName(G_COLOURS.lastIndex)}") {
+            for (stretch in stretches(points, RoadColours::gBand)) {
+                out.append(stretchPlacemark(stretch, RoadColours.gBandName(stretch.band), "g", text))
                 line(out, stretch.points)
             }
         }
@@ -411,7 +383,7 @@ object TripExport {
         // Off at first: seen from straight above it only hides the path. Tilt the view to see it.
         folder(out, text, text.wallName, visible = false, oneLine = true) {
             for (stretch in speedStretches) {
-                out.append(stretchPlacemark(stretch, bands.name(stretch.band), "wall", text))
+                out.append(stretchPlacemark(stretch, bands.name(stretch.band, text), "wall", text))
                 out.append("<LineString><extrude>1</extrude><tessellate>1</tessellate><altitudeMode>relativeToGround</altitudeMode><coordinates>")
                 stretch.points.forEach { out.append(coordinates(it, (it.speedMps ?: 0.0) * WALL_METRES_PER_MPS)).append(' ') }
                 out.append("</coordinates></LineString></Placemark>\n")
@@ -611,9 +583,7 @@ object TripExport {
     /** Distance posts one unit apart, or a round number of units when that would be too many. */
     private fun posts(points: List<TripPoint>, text: TripText): List<DistancePost> {
         val total = Trips.summary(points)?.distanceM ?: return emptyList()
-        val units = total / text.metresPerDistanceUnit
-        val every = listOf(1, 2, 5, 10, 20, 50, 100).first { units / it <= MAX_POSTS || it == 100 }
-        return Trips.distancePosts(points, every * text.metresPerDistanceUnit)
+        return Trips.distancePosts(points, DriveRoad.postSpacing(total, text.metresPerDistanceUnit))
     }
 
     /** How far along the drive each point is, the same way the summary measures it. */

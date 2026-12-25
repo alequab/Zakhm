@@ -60,6 +60,15 @@ class SourceTiming(savedLag: Double? = null) {
         if (excitation >= MIN_EXCITATION) learnedLag = bestLag()
     }
 
+    /** Drops the readings compared so far, as they may have been spoiled. The delay already known stays. */
+    fun forgetReadings() {
+        squares.fill(0.0)
+        sums.fill(0.0)
+        weight = 0.0
+        excitation = 0.0
+        breakChain()
+    }
+
     /** The phone's speed can't be trusted across this gap, so don't compare across it. */
     fun breakChain() {
         lastTime = Double.NaN

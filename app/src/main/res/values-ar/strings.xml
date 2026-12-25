@@ -39,7 +39,7 @@
     <string name="status_satellites">الأقمار: %1$s</string>
 
     <string name="calibrate_stop">جارٍ تحديد زاوية الهاتف. أبقِه ثابتًا، أو ابدأ القيادة فقط</string>
-    <string name="calibrate_learning">قُد كالمعتاد: زد السرعة وفرمل وانعطف. التعلّم %1$s%%</string>
+    <string name="calibrate_learning">قُد كالمعتاد: زد السرعة وفرمل وانعطف. التعلّم\u00A0%1$s%%</string>
     <string name="calibrating">جارٍ المعايرة</string>
     <string name="phone_in_hand">الهاتف في اليد، توقفت قراءة قوة G مؤقتًا</string>
 
@@ -165,9 +165,7 @@
     <string name="group_guide_summary">خمس خطوات قصيرة</string>
     <string name="group_display">العرض</string>
     <string name="group_g">قوة G</string>
-    <string name="group_drives">الرحلات</string>
     <string name="back">رجوع</string>
-    <string name="drives_count">المحفوظة: %1$s</string>
     <string name="drives_recording">جارٍ التسجيل…</string>
     <string name="tools_summary">معايرة، تصفير أعلى القيم</string>
     <string name="tools_hint">المعايرة تجعل التطبيق يتعلّم وضع الهاتف من جديد، وهو يفعل ذلك بنفسه عادةً. وتصفير أعلى القيم يمسح أعلى قيم G لهذه السيارة.</string>
@@ -182,17 +180,11 @@
     <string name="guide_step_source">اضغط على السطر الذي تحت اسم السيارة لتختار مصدر السرعة. GPS الهاتف لا يحتاج إلى شيء إضافي.</string>
     <string name="guide_step_drive">قُد السيارة. تظهر السرعة فورًا، وتظهر قوة G بعد أن يشعر التطبيق بتسارع السيارة وفرملتها وانعطافها، خلال نصف دقيقة غالبًا.</string>
     <string name="guide_step_focus">اضغط على عداد السرعة أو دائرة G ليملأ الشاشة. اضغط مرة أخرى لترى الاثنين.</string>
-    <string name="guide_step_record">لحفظ رحلة، اضغط النقطة الحمراء في الأعلى، ثم اضغطها مرة أخرى عند الوصول. أبقِ التطبيق مفتوحًا في الأثناء، فمغادرته تنهي التسجيل. ثم افتح قسم الرحلات واضغط فتح على الخريطة لتراها في Google Earth.</string>
+    <string name="guide_step_record">لحفظ رحلة، اضغط «تسجيل»، ثم اضغطه مرة أخرى عند الوصول. أبقِ التطبيق مفتوحًا في الأثناء، فمغادرته تنهي التسجيل. ثم اضغط «الخريطة» لترى الطريق الذي سلكته بألوان سرعتك، ولتفتحه في Google Earth أو خرائط Google أو تطبيق خرائط آخر.</string>
     <string name="guide_note">إذا أمسكت الهاتف أو حرّكته، تتوقف قراءة قوة G ثم تعود بنفسها.</string>
-    <string name="drives_hint">زر فتح على الخريطة يعرض الرحلة في Google Earth، ويلزم أن يكون هذا التطبيق مثبّتًا: اضغط الأسهم على المسار لترى السرعة وقوة G عند كل نقطة. وزر مشاركة يرسلها إلى حاسوب أو تطبيق خرائط آخر. تبقى الرحلات على هذا الهاتف حتى تشارك إحداها.</string>
-    <string name="drives_none">لا توجد رحلات بعد.</string>
-    <string name="drive_open">فتح على الخريطة</string>
-    <string name="drive_in_earth_title">موجودة في Google Earth</string>
-    <string name="drive_in_earth_body">حفظ Google Earth هذه الرحلة أول مرة فتحها، ولن يفتح الملف نفسه مرة أخرى. ابحث عنها في قائمة الملفات المحفوظة في Google Earth، أو أرسل نسخة جديدة. النسخة الجديدة تضيف عنصرًا آخر إلى تلك القائمة.</string>
     <string name="drive_open_earth">فتح Google Earth</string>
     <string name="drive_new_copy">نسخة جديدة</string>
-    <string name="drive_share">مشاركة %1$s</string>
-    <string name="drive_no_map_app">لا يوجد على هذا الهاتف تطبيق يفتح ملفات الرحلات. ثبّت Google Earth ثم اضغط فتح على الخريطة مرة أخرى. خرائط Google لا تفتحها.</string>
+    <string name="drive_no_map_app">تطبيق Google Earth غير مثبّت على هذا الهاتف. ثبّته ثم حاول مرة أخرى.</string>
     <string name="drive_minutes">%1$d د</string>
     <string name="drive_hours">%1$d س %2$02d د</string>
     <string name="drive_details">%1$s · %2$s · الأعلى %3$s · %4$s G</string>
@@ -287,8 +279,34 @@
     <string name="peaks_reset_done">صُفّرت أعلى القيم.</string>
     <string name="calibrate_started">بدأت المعايرة من جديد. قُد كالمعتاد، وستعود قوة G تلقائيًا.</string>
     <string name="drive_preparing">جارٍ إعداد ملف الخريطة…</string>
-    <string name="drive_share_button">مشاركة</string>
-    <string name="drive_kmz_hint">لتطبيقَي Google Earth وGoogle My Maps، مع الألوان والعلامات وقوة G.</string>
-    <string name="drive_gpx_hint">أبسط، ويفتحه أي تطبيق خرائط آخر تقريبًا.</string>
-    <string name="drives_show_more">عرض المزيد (بقي %1$s)</string>
+
+    <string name="dock_record">تسجيل</string>
+    <string name="dock_drive_mode">وضع القيادة</string>
+    <string name="map_title">الخريطة</string>
+    <string name="map_of_drive">خريطة الرحلة: %1$s</string>
+    <string name="map_of_roads">خريطة الطرق التي قطعتها</string>
+    <string name="map_empty">لا توجد رحلات بعد. سجّل رحلة، فيظهر هنا الطريق الذي تسلكه.</string>
+    <string name="map_private">تبقى الرحلات على هذا الهاتف حتى تصدّر إحداها.</string>
+    <string name="map_unreadable">تتعذّر قراءة هذه الرحلة.</string>
+    <string name="map_fit">عرض الكل</string>
+    <string name="map_follow">متابعة السيارة</string>
+    <string name="map_zoom_in">تكبير</string>
+    <string name="map_zoom_out">تصغير</string>
+    <string name="map_play">إعادة عرض الرحلة</string>
+    <string name="map_pause">إيقاف مؤقت</string>
+    <string name="map_braking">من %1$s إلى %2$s خلال %3$s</string>
+    <string name="map_export">تصدير إلى Google Earth أو خريطة أخرى</string>
+    <string name="export_title">تصدير هذه الرحلة</string>
+    <string name="export_earth_hint">الألوان والعلامات وقوة G، وتحليق على طول الطريق.</string>
+    <string name="export_earth_again">هذه الرحلة موجودة فيه من قبل، ولن يفتح الملف نفسه مرتين. ابحث عنها في قائمة ملفاته المحفوظة، أو أرسل نسخة جديدة، فتضيف عنصرًا آخر إلى تلك القائمة.</string>
+    <string name="export_google_maps">خرائط Google</string>
+    <string name="export_google_maps_hint">مسار يمر بأماكن على طول الطريق، عددها 11 على الأكثر. تُرسَل هذه الأماكن إلى Google.</string>
+    <string name="export_other">تطبيق خرائط آخر</string>
+    <string name="export_other_hint">الطريق على هيئة مسار GPX، لتطبيقَي OsmAnd وOrganic Maps ولأغلب التطبيقات الأخرى.</string>
+    <string name="export_send">إرسال الملف أو حفظه</string>
+    <string name="export_send_hint">يحفظ KMZ الألوان والعلامات. أما GPX فأبسط، ويفتحه أي برنامج خرائط تقريبًا.</string>
+    <string name="export_no_gpx">لا يوجد على هذا الهاتف تطبيق يفتح ملفات GPX. يفتحها OsmAnd وOrganic Maps.</string>
+    <string name="export_no_maps">لا يوجد على هذا الهاتف تطبيق يفتح روابط خرائط Google.</string>
+    <string name="section_raw">تسجيل الحساسات</string>
+    <string name="raw_hint">قراءات الحساسات الخام لآخر رحلة سجّلتها، للبحث عن المشكلات. ولا تتضمن أي بيانات عن الموقع الجغرافي.</string>
 </resources>

@@ -4,13 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -40,7 +36,7 @@ class WorstCaseScreensTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val longName = "Hyundai Grand i10 Nios Sportz Dual Tone!"
-    private val longArabicName = "كيا بيكانتو الفضية سيارة العائلة الكبيرة"
+    private val longArabicName = "هيونداي جراند الفضية سيارة العائلة الكبيرة"
 
     private val suggested = "Mercedes-Benz GLE 450 4MATIC Coupé AMG Line Night Edition 2024"
 
@@ -137,14 +133,12 @@ class WorstCaseScreensTest {
         compose.waitForIdle()
     }
 
+    /** A number stays on the same line as its unit. */
+    private fun String.unbroken() = split(" · ").joinToString(" · ") { it.replace(' ', Char(0xA0)) }
+
     private fun drivesList(trips: List<SavedTrip>, mph: Boolean = false) {
         compose.setContent {
-            DashTheme(CarTheme.DEFAULT) {
-                Column(
-                    Modifier.fillMaxSize().background(Panel).verticalScroll(rememberScrollState()).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) { TripsSection(trips, useMph = mph, onShare = { _, _ -> }, onDelete = {}) }
-            }
+            DashTheme(CarTheme.DEFAULT) { MapScreen(TelemetryUiState(trips = trips), settings.copy(useMph = mph), actions, onClose = {}) }
         }
         compose.waitForIdle()
     }
@@ -198,7 +192,7 @@ class WorstCaseScreensTest {
     @Config(qualifiers = "w320dp-h568dp-port-xhdpi")
     fun longestDrive() {
         drivesList(drives(3), mph = true)
-        compose.onNodeWithText("26 h 59 min · 1,139.8 mi · top 178 mph · 2.43 G").assertExists()
+        compose.onNodeWithText("26 h 59 min · 1,139.8 mi · top 178 mph · 2.43 G".unbroken()).assertExists()
         save("drives-320-mph")
     }
 
@@ -206,7 +200,7 @@ class WorstCaseScreensTest {
     @Config(qualifiers = "ar-w320dp-h568dp-port-xhdpi", fontScale = 1.5f)
     fun drivesArabicLargeText() {
         drivesList(drives(3))
-        compose.onNodeWithText("26 س 59 د · 1,834.3 كم · الأعلى 287 كم/س · 2.43 G").assertExists()
+        compose.onNodeWithText("26 س 59 د · 1,834.3 كم · الأعلى 287 كم/س · 2.43 G".unbroken()).assertExists()
         compose.onNodeWithText("الثلاثاء 11 نوفمبر 2025، 16:06", substring = true).assertExists()
         save("drives-ar-320-text150")
     }

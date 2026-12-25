@@ -39,7 +39,7 @@
     <string name="status_satellites">Satellites: %1$s</string>
 
     <string name="calibrate_stop">Finding the phone\'s angle. Keep it still, or just start driving</string>
-    <string name="calibrate_learning">Just drive normally: speed up, brake and turn. Learning %1$s%%</string>
+    <string name="calibrate_learning">Just drive normally: speed up, brake and turn. Learning\u00A0%1$s%%</string>
     <string name="calibrating">Calibrating</string>
     <string name="phone_in_hand">Phone in hand. G-force paused</string>
 
@@ -165,9 +165,7 @@
     <string name="group_guide_summary">Five short steps</string>
     <string name="group_display">Display</string>
     <string name="group_g">G-force</string>
-    <string name="group_drives">Drives</string>
     <string name="back">Back</string>
-    <string name="drives_count">%1$s saved</string>
     <string name="drives_recording">Recording…</string>
     <string name="tools_summary">Calibrate, reset peaks</string>
     <string name="tools_hint">Calibrate makes the app learn the phone\'s position again; it normally does this by itself. Reset peaks clears the highest G values for this car.</string>
@@ -182,19 +180,11 @@
     <string name="guide_step_source">Tap the line under the car\'s name to choose where speed comes from. Phone GPS needs nothing extra.</string>
     <string name="guide_step_drive">Drive. Speed shows straight away. G-force appears after the app has felt the car speed up, brake and turn, usually within half a minute.</string>
     <string name="guide_step_focus">Tap the speed gauge or the G circle to fill the screen with it. Tap again to see both.</string>
-    <string name="guide_step_record">To keep a drive, tap the red dot at the top, and tap it again when you arrive. Keep the app open meanwhile: leaving it ends the recording. Then open Drives and tap Open on map to see it in Google Earth.</string>
+    <string name="guide_step_record">To keep a drive, tap Record, and tap it again when you arrive. Keep the app open meanwhile: leaving it ends the recording. Then tap Map to see the road you took in the colours of your speed, and to open it in Google Earth, Google Maps or another map app.</string>
     <string name="guide_note">If you pick up or move the phone, G-force pauses and comes back by itself.</string>
-    <string name="drives_hint">Open on map shows a drive in Google Earth, which must be installed: tap the arrows along the path for the speed and G-force at each spot. Share sends it to a computer or another map app. Drives stay on this phone until you share one.</string>
-    <string name="drives_none">No drives yet.</string>
-    <string name="drive_kmz" translatable="false">KMZ</string>
-    <string name="drive_open">Open on map</string>
-    <string name="drive_in_earth_title">Already in Google Earth</string>
-    <string name="drive_in_earth_body">Google Earth saved this drive the first time it opened it, and won\'t open the same file again. Find it in Google Earth\'s list of saved files, or send a new copy. A new copy adds another entry to that list.</string>
     <string name="drive_open_earth">Open Google Earth</string>
     <string name="drive_new_copy">New copy</string>
-    <string name="drive_share">Share %1$s</string>
-    <string name="drive_no_map_app">No app on this phone opens drive files. Install Google Earth, then tap Open on map again. Google Maps can\'t open them.</string>
-    <string name="drive_gpx" translatable="false">GPX</string>
+    <string name="drive_no_map_app">Google Earth isn\'t on this phone. Install it, then try again.</string>
     <string name="drive_minutes">%1$d min</string>
     <string name="drive_hours">%1$d h %2$02d min</string>
     <string name="drive_details">%1$s · %2$s · top %3$s · %4$s G</string>
@@ -289,8 +279,34 @@
     <string name="peaks_reset_done">Peaks cleared.</string>
     <string name="calibrate_started">Calibration started again. Drive normally and G-force comes back by itself.</string>
     <string name="drive_preparing">Preparing the map file…</string>
-    <string name="drive_share_button">Share</string>
-    <string name="drive_kmz_hint">For Google Earth and Google My Maps, with colours, markers and G-force.</string>
-    <string name="drive_gpx_hint">Plainer, for almost any other map app.</string>
-    <string name="drives_show_more">Show more (%1$s left)</string>
+
+    <string name="dock_record">Record</string>
+    <string name="dock_drive_mode">Drive mode</string>
+    <string name="map_title">Map</string>
+    <string name="map_of_drive">Map of the drive: %1$s</string>
+    <string name="map_of_roads">Map of the roads you have driven</string>
+    <string name="map_empty">No drives yet. Record one, and the road you take appears here.</string>
+    <string name="map_private">Drives stay on this phone until you export one.</string>
+    <string name="map_unreadable">This drive can\'t be read.</string>
+    <string name="map_fit">Show everything</string>
+    <string name="map_follow">Follow the car</string>
+    <string name="map_zoom_in">Zoom in</string>
+    <string name="map_zoom_out">Zoom out</string>
+    <string name="map_play">Play the drive</string>
+    <string name="map_pause">Pause</string>
+    <string name="map_braking">%1$s to %2$s in %3$s</string>
+    <string name="map_export">Export to Google Earth or another map</string>
+    <string name="export_title">Export this drive</string>
+    <string name="export_earth_hint">Colours, markers, G-force and a flight along the road.</string>
+    <string name="export_earth_again">It already has this drive, and won\'t open the same file twice. Find it in its list of saved files, or send a new copy, which adds another entry to that list.</string>
+    <string name="export_google_maps">Google Maps</string>
+    <string name="export_google_maps_hint">A route through up to 11 places along the road. Those places are sent to Google.</string>
+    <string name="export_other">Another map app</string>
+    <string name="export_other_hint">The road as a GPX track, for OsmAnd, Organic Maps and most others.</string>
+    <string name="export_send">Send or save the file</string>
+    <string name="export_send_hint">KMZ keeps the colours and markers. GPX is plainer, and almost any map program opens it.</string>
+    <string name="export_no_gpx">No app on this phone opens GPX files. OsmAnd and Organic Maps do.</string>
+    <string name="export_no_maps">No app on this phone opens Google Maps links.</string>
+    <string name="section_raw">Sensor recording</string>
+    <string name="raw_hint">The raw sensor readings of the last drive you recorded, for finding problems. They hold no position.</string>
 </resources>

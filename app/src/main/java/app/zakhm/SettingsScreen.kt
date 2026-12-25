@@ -15,10 +15,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,11 +28,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,14 +45,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -61,13 +57,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import app.zakhm.core.CalibrationState
 import app.zakhm.core.CarIdentity
 import app.zakhm.core.CarRegistry
 import app.zakhm.core.CarTheme
+import app.zakhm.core.Peaks
 import app.zakhm.core.SpeedInput
+import app.zakhm.core.TelemetrySnapshot
 import app.zakhm.core.UpdateChannel
-import java.util.Locale
 import kotlin.math.min
 
 /**
@@ -83,8 +80,7 @@ internal fun SettingsScreen(
     /** A page to start on, for previews and tests. */
     startPage: String? = null,
 ) {
-    // Live readings change 20 times a second, and nothing in here shows them.
-    val withoutReadings = state.copy(snapshot = NoReadings, satellitesUsed = null, recordingSeconds = 0)
+    val withoutReadings = state.withoutReadings()
     val state = remember(withoutReadings) { withoutReadings }
     var page by rememberSaveable { mutableStateOf(startPage) }
     val open = page?.let { name -> SettingsGroup.entries.firstOrNull { it.name == name } }
@@ -92,7 +88,7 @@ internal fun SettingsScreen(
     val back = { if (open != null && page != startPage) page = null else onClose() }
     BackHandler(onBack = back)
     Column(Modifier.fillMaxSize()) {
-        SettingsTopBar(stringResource(open?.title ?: R.string.settings), back)
+        PageBar(stringResource(open?.title ?: R.string.settings), back)
         // Shared-axis motion: a page slides in from the reading direction's end and back out
         // towards it. Android's "remove animations" setting turns it into a cut.
         AnimatedContent(
@@ -117,14 +113,14 @@ internal fun SettingsScreen(
                     Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (shown == null) 16.dp else 12.dp),
+                        .padding(top = 4.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     if (shown == null) {
                         SettingsList(state, settings, wide) { page = it.name }
                     } else {
-                        Column(Modifier.widthIn(max = SETTINGS_PAGE_MAX_WIDTH), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        Column(Modifier.widthIn(max = SETTINGS_PAGE_MAX_WIDTH), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                             SettingsPage(shown, state, settings, actions)
                         }
                     }
@@ -144,21 +140,34 @@ private const val PAGE_FADE_OUT_MS = 120
 /** A page slides a fifth of the width, enough to show direction without a long sweep. */
 private const val PAGE_SLIDE_SHARE = 5
 
-internal enum class SettingsGroup(@StringRes val title: Int, val icon: SettingsIcon) {
-    CAR(R.string.section_car, SettingsIcon.CAR),
-    SOURCE(R.string.section_source, SettingsIcon.SOURCE),
-    DISPLAY(R.string.group_display, SettingsIcon.DISPLAY),
-    G_FORCE(R.string.group_g, SettingsIcon.G_FORCE),
-    DRIVES(R.string.group_drives, SettingsIcon.DRIVES),
-    GUIDE(R.string.group_guide, SettingsIcon.GUIDE),
-    TOOLS(R.string.section_tools, SettingsIcon.TOOLS),
+@get:StringRes
+private val SpeedInput.label: Int
+    get() = when (this) {
+        SpeedInput.PHONE -> R.string.source_phone
+        SpeedInput.OBD -> R.string.source_obd
+        SpeedInput.ANDROID_AUTO -> R.string.source_auto
+    }
+
+/** Speeding up out of a left turn, for showing what a G meter looks like. */
+private val SAMPLE_PUSH = TelemetrySnapshot(calibration = CalibrationState.READY, longitudinalG = 0.24, lateralG = 0.31, totalG = 0.39, peaks = Peaks(0.31, 0.48, 0.39, 0.35))
+private val SAMPLE_HEIGHT = 220.dp
+
+/** Live readings change 20 times a second; a screen that shows none of them takes this, so it isn't redrawn with them. */
+internal fun TelemetryUiState.withoutReadings() = copy(snapshot = NoReadings, satellitesUsed = null, recordingSeconds = 0, position = null, road = emptyList())
+
+internal enum class SettingsGroup(@StringRes val title: Int, val icon: DashIcon) {
+    CAR(R.string.section_car, DashIcon.CAR),
+    SOURCE(R.string.section_source, DashIcon.SOURCE),
+    DISPLAY(R.string.group_display, DashIcon.DISPLAY),
+    G_FORCE(R.string.group_g, DashIcon.G_FORCE),
+    GUIDE(R.string.group_guide, DashIcon.GUIDE),
+    TOOLS(R.string.section_tools, DashIcon.TOOLS),
 }
 
-/** The list, in panels by what they're for: the car, the screen, drives, then help. */
+/** The list, in panels by what they're for: the car, the screen, then help. */
 private val SETTINGS_PANELS = listOf(
     listOf(SettingsGroup.CAR, SettingsGroup.SOURCE),
     listOf(SettingsGroup.DISPLAY, SettingsGroup.G_FORCE),
-    listOf(SettingsGroup.DRIVES),
     listOf(SettingsGroup.GUIDE, SettingsGroup.TOOLS),
 )
 
@@ -171,30 +180,10 @@ private val GUIDE_STEPS = listOf(
 )
 
 @Composable
-private fun SettingsTopBar(title: String, onBack: () -> Unit) {
-    val backLabel = stringResource(R.string.back)
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = backLabel }) {
-            SettingsIconImage(SettingsIcon.BACK, Primary)
-        }
-        Spacer(Modifier.width(4.dp))
-        Text(
-            title,
-            color = Primary,
-            fontSize = DashType.Title,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.semantics { heading() },
-        )
-    }
-}
-
-@Composable
 private fun SettingsList(state: TelemetryUiState, settings: ScreenSettings, wide: Boolean, onOpen: (SettingsGroup) -> Unit) {
     @Composable
     fun panel(groups: List<SettingsGroup>) {
-        Column(Modifier.fillMaxWidth().clip(PanelShape).panel()) {
+        Column(Modifier.fillMaxWidth().panel()) {
             groups.forEachIndexed { index, group ->
                 if (index > 0) {
                     // Starts under the text, so the icons read as one column.
@@ -209,10 +198,10 @@ private fun SettingsList(state: TelemetryUiState, settings: ScreenSettings, wide
         SETTINGS_PANELS.forEach { panel(it) }
         return
     }
-    // Two columns: the car and the drives on one side, the screen and help on the other.
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    // Two columns: the car and help on one side, the screen on the other.
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         listOf(SETTINGS_PANELS.filterIndexed { i, _ -> i % 2 == 0 }, SETTINGS_PANELS.filterIndexed { i, _ -> i % 2 == 1 }).forEach { side ->
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { side.forEach { panel(it) } }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { side.forEach { panel(it) } }
         }
     }
 }
@@ -230,25 +219,23 @@ private fun SettingsRow(group: SettingsGroup, summary: String, dot: Color?, onCl
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Box(Modifier.size(40.dp).background(Accent.copy(alpha = ICON_WELL_ALPHA), CircleShape), contentAlignment = Alignment.Center) {
-            SettingsIconImage(group.icon, Accent)
+            DashIconImage(group.icon, Accent)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(group.title), color = Primary, fontSize = DashType.Item, fontWeight = FontWeight.SemiBold)
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(group.title), color = Primary, style = DashText.Item, fontWeight = FontWeight.SemiBold)
             if (summary.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (dot != null) {
-                        Box(Modifier.size(8.dp).background(dot, CircleShape))
+                        StatusDot(dot)
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text(summary, color = Secondary, fontSize = DashType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(summary, color = Secondary, style = DashText.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
-        SettingsIconImage(SettingsIcon.FORWARD, Secondary, Modifier.size(20.dp))
+        DashIconImage(DashIcon.FORWARD, Secondary, Modifier.size(20.dp))
     }
 }
-
-internal const val ICON_WELL_ALPHA = 0.14f
 
 /**
  * What a group shows in the list. The speed source carries the connection's state with
@@ -269,8 +256,6 @@ private fun groupSummary(group: SettingsGroup, state: TelemetryUiState, settings
             if (settings.gStyle.followsView) stringResource(settings.gView.label) else null,
             stringResource(R.string.g_range_choice, formatRange(settings.gRange)),
         ).joinToString(" · ") to null
-    SettingsGroup.DRIVES ->
-        if (state.recording) stringResource(R.string.drives_recording) to Alert else stringResource(R.string.drives_count, state.trips.size.toString()) to null
     SettingsGroup.TOOLS -> stringResource(R.string.tools_summary) to null
 }
 
@@ -297,134 +282,83 @@ private fun sourceSummary(state: TelemetryUiState): Pair<String, Color?> = when 
     }
 }
 
-/**
- * One part of a settings page: a small title, a panel holding its controls, and a short
- * hint under the panel. Every page is made of these, so they all read the same way.
- */
-@Composable
-private fun SettingsSection(
-    @StringRes title: Int? = null,
-    hint: String? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        title?.let {
-            Text(
-                stringResource(it).uppercase(Locale.US),
-                color = Secondary,
-                fontSize = DashType.Label,
-                letterSpacing = labelSpacing(1.5.sp),
-                modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() },
-            )
-        }
-        Column(
-            Modifier.fillMaxWidth().clip(PanelShape).panel().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            content = content,
-        )
-        hint?.let { Text(it, color = Secondary, fontSize = DashType.Body, modifier = Modifier.padding(horizontal = 4.dp)) }
-    }
-}
-
 /** A group's own page. */
 @Composable
-private fun ColumnScope.SettingsPage(group: SettingsGroup, state: TelemetryUiState, settings: ScreenSettings, actions: ScreenActions) {
+private fun SettingsPage(group: SettingsGroup, state: TelemetryUiState, settings: ScreenSettings, actions: ScreenActions) {
     when (group) {
-        SettingsGroup.GUIDE -> SettingsSection(hint = stringResource(R.string.guide_note)) {
+        SettingsGroup.GUIDE -> Section(hint = stringResource(R.string.guide_note)) {
             GUIDE_STEPS.forEachIndexed { index, step -> GuideStep(index + 1, stringResource(step)) }
         }
         SettingsGroup.CAR -> {
-            SettingsSection(R.string.section_cars, carHint(state)) { CarSettings(state, actions) }
-            SettingsSection(R.string.section_car_bluetooth, stringResource(R.string.car_bluetooth_hint)) { CarBluetoothSettings(state, settings, actions) }
-            SettingsSection(R.string.section_theme, stringResource(R.string.theme_hint)) {
+            Section(R.string.section_cars, carHint(state)) { CarSettings(state, actions) }
+            Section(R.string.section_car_bluetooth, stringResource(R.string.car_bluetooth_hint)) { CarBluetoothSettings(state, settings, actions) }
+            Section(R.string.section_theme, stringResource(R.string.theme_hint)) {
                 val carId = state.activeCarId
                 key(carId) {
-                    ThemeSettings(state.cars.firstOrNull { it.id == carId }?.theme ?: CarTheme.DEFAULT, withHeading = false) { theme, final ->
+                    ThemeSettings(state.cars.firstOrNull { it.id == carId }?.theme ?: CarTheme.DEFAULT) { theme, final ->
                         actions.setTheme(carId, theme, final)
                     }
                 }
             }
         }
         SettingsGroup.SOURCE -> {
-            val sources = listOf(
-                SpeedInput.PHONE to stringResource(R.string.source_phone),
-                SpeedInput.OBD to stringResource(R.string.source_obd),
-                SpeedInput.ANDROID_AUTO to stringResource(R.string.source_auto),
-            )
+            val sources = SpeedInput.entries.map { it to stringResource(it.label) }
             val sourceHint = when (state.selectedInput) {
                 SpeedInput.PHONE -> stringResource(R.string.source_hint_phone)
                 SpeedInput.OBD -> null
                 SpeedInput.ANDROID_AUTO -> stringResource(R.string.source_hint_auto)
             }
             if (!state.gpsEnabled) {
-                SettingsSection {
+                Section {
                     Hint(stringResource(R.string.location_off_hint))
-                    CompactButton(stringResource(R.string.location_turn_on), actions.openLocationSettings, Modifier.fillMaxWidth())
+                    DashButton(stringResource(R.string.location_turn_on), actions.openLocationSettings, Modifier.fillMaxWidth())
                 }
             }
-            SettingsSection(hint = listOfNotNull(sourceHint, stringResource(R.string.source_hint_general)).joinToString(" ")) {
+            Section(hint = listOfNotNull(sourceHint, stringResource(R.string.source_hint_general)).joinToString(" ")) {
                 ChoiceRow(sources, state.selectedInput, actions.selectInput)
             }
             if (state.selectedInput == SpeedInput.OBD) {
-                SettingsSection(R.string.section_adapter, stringResource(R.string.obd_hint)) { ObdSettings(state, settings, actions) }
+                Section(R.string.section_adapter, stringResource(R.string.obd_hint)) { ObdSettings(state, settings, actions) }
             }
         }
         SettingsGroup.DISPLAY -> {
-            SettingsSection(R.string.section_units) {
+            Section(R.string.section_units) {
                 ChoiceRow(
                     listOf(false to stringResource(R.string.unit_kmh), true to stringResource(R.string.unit_mph)),
                     settings.useMph,
                     actions.setUseMph,
                 )
             }
-            SettingsSection(R.string.section_screen) {
+            Section(R.string.section_screen) {
                 ChoiceRow(RotationMode.entries.map { it to stringResource(it.label) }, settings.rotation, actions.setRotation)
             }
             settings.language?.let { language ->
-                SettingsSection(R.string.section_language) {
+                Section(R.string.section_language) {
                     ChoiceRow(AppLanguage.entries.map { it to stringResource(it.label) }, language, actions.setLanguage)
                 }
             }
         }
         SettingsGroup.G_FORCE -> {
-            SettingsSection(R.string.section_g_style) {
+            Section(R.string.section_g_style) {
+                // A sample of what's chosen on this page, so it can be judged without leaving it.
+                GMeter(SAMPLE_PUSH, settings.gView, settings.gRange, settings.gStyle, Modifier.fillMaxWidth().height(SAMPLE_HEIGHT))
                 ChoiceRow(GStyle.entries.map { it to stringResource(it.label) }, settings.gStyle, actions.setGStyle)
             }
             if (BuildConfig.DEBUG_BUILD && settings.gStyle == GStyle.WINDOW) {
                 val context = LocalContext.current
-                SettingsSection(hint = "Debug: fixed keeps the lit bars one width; they only move with the push.") {
-                    ChoiceRow(listOf(false to "Bars grow", true to "Bars fixed"), DebugOptions.fixedWindowBar) {
-                        DebugOptions.setFixedWindowBar(context, it)
-                    }
+                Section(hint = "Debug: fixed keeps the lit bars one width; they only move with the push.") {
+                    ChoiceRow(listOf(false to "Bars grow", true to "Bars fixed"), DebugOptions.fixedWindowBar, { DebugOptions.setFixedWindowBar(context, it) })
                 }
             }
             if (settings.gStyle.followsView) {
-                SettingsSection(R.string.section_g_view, stringResource(R.string.g_view_hint)) {
+                Section(R.string.section_g_view, stringResource(R.string.g_view_hint)) {
                     ChoiceRow(GView.entries.map { it to stringResource(it.label) }, settings.gView, actions.setGView)
                 }
             }
-            SettingsSection(R.string.section_g_range, stringResource(R.string.g_range_hint)) {
+            Section(R.string.section_g_range, stringResource(R.string.g_range_hint)) {
                 ChoiceRow(G_RANGES.map { it to stringResource(R.string.g_range_choice, formatRange(it)) }, settings.gRange, actions.setGRange)
             }
             Box(Modifier.padding(horizontal = 4.dp)) { Hint(stringResource(R.string.focus_hint)) }
-        }
-        SettingsGroup.DRIVES -> {
-            SettingsSection(hint = state.recordingError) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CompactButton(
-                        stringResource(if (state.recording) R.string.tool_stop_recording else R.string.tool_record),
-                        actions.toggleRecording,
-                        Modifier.weight(1f),
-                    )
-                    val file = state.lastRecording
-                    if (file != null && !state.recording) {
-                        CompactButton(stringResource(R.string.tool_share_recording), { actions.shareRecording(file) }, Modifier.weight(1f))
-                    }
-                }
-            }
-            SettingsSection(R.string.section_drives, stringResource(R.string.drives_hint)) {
-                TripsSection(state.trips, settings.useMph, actions.shareTrip, actions.deleteTrip, actions.openTrip, withHeading = false, preparing = settings.preparingTrip)
-            }
         }
         SettingsGroup.TOOLS -> {
             var askReset by remember { mutableStateOf(false) }
@@ -434,17 +368,23 @@ private fun ColumnScope.SettingsPage(group: SettingsGroup, state: TelemetryUiSta
                 actions.resetPeaks()
                 done = R.string.peaks_reset_done
             }) { askReset = false }
-            SettingsSection(hint = stringResource(R.string.tools_hint)) {
+            Section(hint = stringResource(R.string.tools_hint)) {
                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CompactButton(stringResource(R.string.tool_calibrate), {
+                    DashButton(stringResource(R.string.tool_calibrate), {
                         actions.calibrate()
                         done = R.string.calibrate_started
                     }, Modifier.weight(1f).fillMaxHeight())
-                    CompactButton(stringResource(R.string.tool_reset_peaks), { askReset = true }, Modifier.weight(1f).fillMaxHeight())
+                    DashButton(stringResource(R.string.tool_reset_peaks), { askReset = true }, Modifier.weight(1f).fillMaxHeight())
                 }
-                done?.let { Text(stringResource(it), color = Good, fontSize = DashType.Body, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                done?.let { Text(stringResource(it), color = Good, style = DashText.Body, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
             }
-            SettingsSection(R.string.section_updates, stringResource(R.string.update_channel_hint)) {
+            val raw = state.lastRecording
+            if (raw != null && !state.recording) {
+                Section(R.string.section_raw, stringResource(R.string.raw_hint)) {
+                    DashButton(stringResource(R.string.tool_share_recording), { actions.shareRecording(raw) }, Modifier.fillMaxWidth(), icon = DashIcon.EXPORT)
+                }
+            }
+            Section(R.string.section_updates, stringResource(R.string.update_channel_hint)) {
                 UpdateChannelSettings(settings, actions)
             }
         }
@@ -469,9 +409,10 @@ private fun UpdateChannelSettings(settings: ScreenSettings, actions: ScreenActio
         label = { Text(stringResource(R.string.debug_key_label)) },
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
+        shape = ControlShape,
         modifier = Modifier.fillMaxWidth(),
     )
-    CompactButton(stringResource(R.string.save), { if (key.isNotEmpty()) actions.saveDebugKey(key) }, Modifier.fillMaxWidth())
+    DashButton(stringResource(R.string.save), { actions.saveDebugKey(key) }, Modifier.fillMaxWidth(), ButtonKind.PRIMARY, enabled = key.isNotEmpty())
 }
 
 /** Links the car's own Bluetooth, or shows the one linked, so the car is recognised without OBD or Android Auto. */
@@ -480,18 +421,18 @@ private fun CarBluetoothSettings(state: TelemetryUiState, settings: ScreenSettin
     val active = state.cars.firstOrNull { it.id == state.activeCarId } ?: return
     val linked = active.bluetoothAddress
     if (linked != null) {
-        Text(stringResource(R.string.car_bluetooth_linked, active.bluetoothName ?: linked), color = Primary, fontSize = DashType.Body)
-        CompactButton(stringResource(R.string.car_bluetooth_unlink), actions.unlinkCarBluetooth, Modifier.fillMaxWidth())
+        Text(stringResource(R.string.car_bluetooth_linked, active.bluetoothName ?: linked), color = Primary, style = DashText.Item)
+        DashButton(stringResource(R.string.car_bluetooth_unlink), actions.unlinkCarBluetooth, Modifier.fillMaxWidth())
         return
     }
     if (settings.needsBluetoothPermission) {
         Hint(stringResource(R.string.obd_needs_permission))
-        CompactButton(stringResource(R.string.obd_allow_bluetooth), actions.requestBluetooth, Modifier.fillMaxWidth())
+        DashButton(stringResource(R.string.obd_allow_bluetooth), actions.requestBluetooth, Modifier.fillMaxWidth())
         return
     }
     if (settings.bluetoothOff) {
         Hint(stringResource(R.string.car_bluetooth_off))
-        CompactButton(stringResource(R.string.obd_turn_on_bluetooth), actions.enableBluetooth, Modifier.fillMaxWidth())
+        DashButton(stringResource(R.string.obd_turn_on_bluetooth), actions.enableBluetooth, Modifier.fillMaxWidth())
         return
     }
     if (settings.pairedDevices.isEmpty()) {
@@ -500,7 +441,7 @@ private fun CarBluetoothSettings(state: TelemetryUiState, settings: ScreenSettin
     }
     Hint(stringResource(R.string.car_bluetooth_choose))
     settings.pairedDevices.forEach { device ->
-        ChoiceChip(device.name, false, Modifier.fillMaxWidth()) { actions.linkCarBluetooth(device.address, device.name) }
+        PickRow(device.name, false, { actions.linkCarBluetooth(device.address, device.name) })
     }
 }
 
@@ -521,9 +462,11 @@ private fun carHint(state: TelemetryUiState): String {
 
 @Composable
 private fun GuideStep(number: Int, text: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(number.toString(), color = Accent, fontSize = DashType.Body, fontWeight = FontWeight.SemiBold, style = TabularDigits)
-        Text(text, color = Primary, fontSize = DashType.Body, modifier = Modifier.weight(1f))
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(28.dp).background(Accent.copy(alpha = ICON_WELL_ALPHA), CircleShape), contentAlignment = Alignment.Center) {
+            Text(number.toString(), color = Accent, style = DashText.Body, fontWeight = FontWeight.SemiBold)
+        }
+        Text(text, color = Primary, style = DashText.Body, modifier = Modifier.weight(1f).padding(top = 4.dp))
     }
 }
 
@@ -535,14 +478,16 @@ private fun CarSettings(state: TelemetryUiState, actions: ScreenActions) {
     val active = state.cars.firstOrNull { it.id == state.activeCarId } ?: return
     val activeName = carName(active)
 
-    state.cars.forEach { car ->
-        ChoiceChip(carName(car), car.id == active.id, Modifier.fillMaxWidth()) { actions.selectCar(car.id) }
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        state.cars.forEach { car ->
+            PickRow(carName(car), car.id == active.id, { actions.selectCar(car.id) }, detail = stringResource(car.input.label))
+        }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CompactButton(stringResource(R.string.car_add), { dialog = CarDialog.ADD }, Modifier.weight(1f))
-        CompactButton(stringResource(R.string.car_rename), { dialog = CarDialog.RENAME }, Modifier.weight(1f))
+    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        DashButton(stringResource(R.string.car_add), { dialog = CarDialog.ADD }, Modifier.weight(1f).fillMaxHeight())
+        DashButton(stringResource(R.string.car_rename), { dialog = CarDialog.RENAME }, Modifier.weight(1f).fillMaxHeight())
         if (state.cars.size > 1) {
-            CompactButton(stringResource(R.string.car_delete), { dialog = CarDialog.DELETE }, Modifier.weight(1f))
+            DashButton(stringResource(R.string.car_delete), { dialog = CarDialog.DELETE }, Modifier.weight(1f).fillMaxHeight(), ButtonKind.DANGER)
         }
     }
     CarIdentity.vinOf(active.identityKey)?.let { Hint(stringResource(R.string.car_vin, it)) }
@@ -599,14 +544,14 @@ private fun CarNameDialog(title: String, initial: String, onDismiss: () -> Unit,
 private fun ObdSettings(state: TelemetryUiState, settings: ScreenSettings, actions: ScreenActions) {
     if (settings.needsBluetoothPermission) {
         Hint(stringResource(R.string.obd_needs_permission))
-        CompactButton(stringResource(R.string.obd_allow_bluetooth), actions.requestBluetooth, Modifier.fillMaxWidth())
+        DashButton(stringResource(R.string.obd_allow_bluetooth), actions.requestBluetooth, Modifier.fillMaxWidth())
         return
     }
     if (state.obdState == ObdState.BLUETOOTH_OFF) {
         Hint(stringResource(R.string.obd_bluetooth_off))
-        CompactButton(stringResource(R.string.obd_turn_on_bluetooth), actions.enableBluetooth, Modifier.fillMaxWidth())
+        DashButton(stringResource(R.string.obd_turn_on_bluetooth), actions.enableBluetooth, Modifier.fillMaxWidth())
     }
-    CompactButton(
+    DashButton(
         stringResource(if (settings.scanningForAdapters) R.string.obd_scanning else R.string.obd_scan),
         actions.scanForAdapters,
         Modifier.fillMaxWidth(),
@@ -618,17 +563,15 @@ private fun ObdSettings(state: TelemetryUiState, settings: ScreenSettings, actio
         Hint(stringResource(R.string.obd_none_found))
     }
     if (saved != null && !savedIsListed) {
-        ChoiceChip(stringResource(R.string.obd_saved_adapter), true, Modifier.fillMaxWidth()) {}
+        PickRow(stringResource(R.string.obd_saved_adapter), true, {})
     }
     settings.obdDevices.forEach { device ->
-        ChoiceChip(device.name, device.address == state.obdAddress, Modifier.fillMaxWidth()) {
-            actions.selectObdDevice(device.address)
-        }
+        PickRow(device.name, device.address == state.obdAddress, { actions.selectObdDevice(device.address) })
     }
     // Lets go of the adapter, as when another app needs it, until asked to connect again.
     if (saved != null) {
         val disconnected = state.obdState == ObdState.DISCONNECTED
-        CompactButton(
+        DashButton(
             stringResource(if (disconnected) R.string.obd_connect else R.string.obd_disconnect),
             actions.toggleObdConnection,
             Modifier.fillMaxWidth(),

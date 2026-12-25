@@ -72,9 +72,6 @@ private const val RING_SWEEP_DEGREES = 270f
 /** The number's size against the ring's width. */
 private const val RING_NUMBER_SHARE = 0.2f
 
-/** From here the fill turns to the alert colour, as the circle's dot does. */
-private const val HIGH_G = 0.6
-
 private fun gText(value: Double?) = value?.takeIf { it.isFinite() }?.let { "%.2f".format(Locale.US, it) } ?: "--"
 
 /** The meter's steady view of the push, kept across frames; see [SteadyPush]. */
@@ -117,7 +114,7 @@ internal fun GRing(s: TelemetrySnapshot, range: Double, waiting: String?, modifi
     val fill = if (total >= HIGH_G) colors.alert else colors.accent
     // Braking and speeding up are the car's own sides, so the bars never mirror for Arabic.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        BoxWithConstraints(modifier.panel().padding(12.dp), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(modifier.padding(12.dp), contentAlignment = Alignment.Center) {
             val barWidth = if (large) 56.dp else 44.dp
             val gap = 12.dp
             // The ring as big as the panel allows, and the bars as tall as the ring, so they read as one.
@@ -188,7 +185,7 @@ private fun PedalBar(share: Float, color: Color, @StringRes label: Int, modifier
                 )
             }
         }
-        Text(stringResource(label), color = colors.secondary, fontSize = DashType.Label, maxLines = 1)
+        Text(stringResource(label), color = colors.secondary, style = DashText.Label, maxLines = 1)
     }
 }
 
@@ -219,7 +216,7 @@ internal fun GWindow(s: TelemetrySnapshot, view: GView, range: Double, waiting: 
     }
     // Left and right are the car's real directions, so they never mirror for Arabic.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        BoxWithConstraints(modifier.panel().padding(12.dp), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(modifier.padding(12.dp), contentAlignment = Alignment.Center) {
             // As big as the panel allows: long and low in a wide panel, taller in a tall one, so a
             // portrait panel isn't left mostly empty above and below.
             val aspect = (maxWidth / maxHeight).coerceIn(FRAMES_MIN_ASPECT, FRAMES_MAX_ASPECT)

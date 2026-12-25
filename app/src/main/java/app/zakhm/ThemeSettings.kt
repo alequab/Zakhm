@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -76,17 +75,11 @@ private const val PREVIEW_FILL = 0.55f
 @Composable
 internal fun ThemeSettings(
     theme: CarTheme,
-    /** False where the page already gives the title and hint. */
-    withHeading: Boolean = true,
     onChange: (CarTheme, Boolean) -> Unit,
 ) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var part by rememberSaveable { mutableStateOf(ThemePart.ACCENT) }
 
-    if (withHeading) {
-        SectionTitle(R.string.section_theme)
-        Hint(stringResource(R.string.theme_hint))
-    }
     ThemePreview()
     ThemePreset.entries.chunked(PRESETS_PER_ROW).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -96,12 +89,12 @@ internal fun ThemeSettings(
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CompactButton(
+        DashButton(
             stringResource(if (editing) R.string.theme_done else R.string.theme_customize),
             { editing = !editing },
             Modifier.weight(1f),
         )
-        CompactButton(
+        DashButton(
             stringResource(R.string.theme_reset),
             { onChange(CarTheme.DEFAULT, true) },
             Modifier.weight(1f),
@@ -126,20 +119,20 @@ internal fun ThemeSettings(
     Hint(stringResource(R.string.theme_readable_hint))
 }
 
-/** A small gauge in the theme being edited, because the sheet can hide the real one. */
+/** A small gauge in the theme being edited, because the page hides the real one. */
 @Composable
 private fun ThemePreview() {
     val colors = LocalDash.current
     Box(
         Modifier
             .fillMaxWidth()
-            .height(96.dp)
-            .background(colors.background, RoundedCornerShape(14.dp))
+            .height(104.dp)
+            .background(colors.background, ControlShape)
             .padding(10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(76.dp).panel(), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(62.dp)) {
+        Box(Modifier.size(84.dp).panel(), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(66.dp)) {
                 val stroke = 5.dp.toPx()
                 val topLeft = Offset(stroke / 2, stroke / 2)
                 val arc = Size(size.width - stroke, size.height - stroke)
@@ -153,28 +146,28 @@ private fun ThemePreview() {
 
 @Composable
 private fun PresetSwatch(preset: ThemePreset, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
     val accent = Color(preset.theme.accent)
     val back = Color(preset.theme.background)
     Column(
         modifier
-            .clip(shape)
-            .border(if (selected) 2.dp else 1.dp, if (selected) Accent else PanelEdge, shape)
+            .clip(ControlShape)
+            .background(if (selected) Accent.copy(alpha = ICON_WELL_ALPHA) else Color.Transparent)
             .selectable(selected, role = Role.RadioButton, onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Box(
-            Modifier.size(30.dp).background(back, CircleShape).border(1.dp, PanelEdge, CircleShape),
+            Modifier.size(36.dp).background(back, CircleShape).border(if (selected) 2.dp else 1.dp, if (selected) Accent else PanelEdge, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.size(16.dp).background(accent, CircleShape))
+            Box(Modifier.size(20.dp).background(accent, CircleShape))
         }
         Text(
             stringResource(preset.label),
             color = Primary,
-            fontSize = DashType.Label,
+            style = DashText.Label,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,

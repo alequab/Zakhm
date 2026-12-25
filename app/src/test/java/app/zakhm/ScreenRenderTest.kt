@@ -21,8 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
@@ -40,9 +40,9 @@ import app.zakhm.core.SpeedInput
 import app.zakhm.core.SpeedSource
 import app.zakhm.core.TelemetrySnapshot
 import app.zakhm.core.ThemePreset
-import app.zakhm.core.TripSummary
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -58,6 +58,9 @@ import java.io.File
 class ScreenRenderTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @get:Rule
+    val folder = TemporaryFolder()
 
     private fun state(
         theme: CarTheme = CarTheme.DEFAULT,
@@ -159,15 +162,15 @@ class ScreenRenderTest {
     @Test
     fun tappingAnInstrumentFillsTheScreenAndTappingAgainComesBack() {
         show(state())
-        compose.onNodeWithText("KM/H").assertExists()
+        compose.onNodeWithText("km/h").assertExists()
         compose.onAllNodes(hasClickLabel("Show full screen"))[1].performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("KM/H").assertDoesNotExist()
+        compose.onNodeWithText("km/h").assertDoesNotExist()
         // Where the speed comes from must stay on screen in full screen too.
         compose.onNodeWithText("OBD-II", substring = true).assertExists()
         compose.onNode(hasClickLabel("Show both again")).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("KM/H").assertExists()
+        compose.onNodeWithText("km/h").assertExists()
     }
 
     /** Felt by driver, ring at 1.5 G. */
@@ -353,7 +356,7 @@ class ScreenRenderTest {
         compose.onNodeWithText("97").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("RIGHT").assertExists()
-        compose.onNodeWithText("KM/H").assertExists()
+        compose.onNodeWithText("km/h").assertExists()
         compose.mainClock.advanceTimeBy(21_000)
         compose.waitForIdle()
         compose.onNodeWithText("RIGHT").assertDoesNotExist()
@@ -440,13 +443,12 @@ class ScreenRenderTest {
     @Config(qualifiers = "w432dp-h960dp-port-xxhdpi")
     fun settingsFitOneScreenWhenClosed() {
         showSettings(null)
-        listOf("How to use Zakhm", "Car", "Speed source", "Display", "G-force", "Drives", "Tools").forEach {
+        listOf("How to use Zakhm", "Car", "Speed source", "Display", "G-force", "Tools").forEach {
             compose.onNodeWithText(it).assertIsDisplayed()
         }
         // Each group says what it's set to, and the speed source how its connection is.
         compose.onNodeWithText("OBD-II · car speed").assertExists()
         compose.onNodeWithText("km/h · Auto").assertExists()
-        compose.onNodeWithText("0 saved").assertExists()
         save("settings-closed")
     }
 
@@ -480,7 +482,7 @@ class ScreenRenderTest {
                 }
             }
         }
-        listOf("CAR", "SOURCE", "DISPLAY", "G_FORCE", "DRIVES", "GUIDE", "TOOLS").forEach {
+        listOf("CAR", "SOURCE", "DISPLAY", "G_FORCE", "GUIDE", "TOOLS").forEach {
             page = it
             save("settings-page-${it.lowercase()}")
         }
@@ -490,7 +492,7 @@ class ScreenRenderTest {
     @Config(qualifiers = "w851dp-h393dp-land-xxhdpi")
     fun settingsListLandscapeUsesTwoColumns() {
         showSettings(null)
-        listOf("Car", "Speed source", "Display", "G-force", "Drives", "Tools").forEach {
+        listOf("Car", "Speed source", "Display", "G-force", "Tools").forEach {
             compose.onNodeWithText(it).assertIsDisplayed()
         }
         save("settings-landscape")
@@ -518,41 +520,6 @@ class ScreenRenderTest {
         save("settings-guide-ar")
     }
 
-    private fun showDrives(trips: List<SavedTrip>) {
-        compose.setContent {
-            DashTheme(CarTheme.DEFAULT) {
-                Column(
-                    Modifier.fillMaxSize().background(Panel).verticalScroll(rememberScrollState()).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    TripsSection(trips, useMph = false, onShare = { _, _ -> }, onDelete = {})
-                }
-            }
-        }
-    }
-
-    private fun trip(name: String, minutes: Long, meters: Double) =
-        SavedTrip(File(name), TripSummary(1_762_870_000_000 - minutes * 3_600_000, minutes * 60, meters, 31.4, 0.62))
-
-    @Test
-    fun savedDrives() {
-        showDrives(listOf(trip("a", 12, 8_400.0), trip("b", 95, 121_300.0), trip("c", 4, 900.0), trip("d", 30, 22_000.0)))
-        compose.onNodeWithText("Show more (1 left)").assertExists()
-        compose.onAllNodes(hasText("Open on map")).assertCountEquals(3)
-        compose.onAllNodes(hasText("Share")).assertCountEquals(3)
-        save("drives")
-        compose.onNodeWithText("Show more (1 left)").performClick()
-        compose.onNodeWithText("Show more", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("1 h 35 min · 121.3 km · top 113 km/h · 0.62 G").assertExists()
-    }
-
-    @Test
-    @Config(qualifiers = "ar-w393dp-h851dp-port-xxhdpi")
-    fun savedDrivesArabic() {
-        showDrives(listOf(trip("a", 12, 8_400.0)))
-        save("drives-ar")
-    }
-
     /** `%d` in a string takes the language's own digits, beside the Western ones used everywhere else. */
     @Test
     @Config(qualifiers = "ar-rEG-w393dp-h851dp-port-xxhdpi")
@@ -564,34 +531,6 @@ class ScreenRenderTest {
     }
 
     @Test
-    fun sharingADriveAsksWhichFile() {
-        var shared: TripFormat? = null
-        compose.setContent {
-            DashTheme(CarTheme.DEFAULT) {
-                Column { TripsSection(listOf(trip("a", 12, 8_400.0)), useMph = false, onShare = { _, format -> shared = format }, onDelete = {}) }
-            }
-        }
-        compose.onNodeWithText("Share").performClick()
-        compose.onNodeWithText("Share GPX").performClick()
-        assertEquals(TripFormat.GPX, shared)
-        compose.onNodeWithText("Share KMZ").assertDoesNotExist()
-    }
-
-    /** Making a long drive's file takes seconds: it says so, and nothing can be started twice. */
-    @Test
-    fun aDriveBeingPreparedCannotBeOpenedAgain() {
-        val drive = trip("a", 12, 8_400.0)
-        var opened = 0
-        compose.setContent {
-            DashTheme(CarTheme.DEFAULT) {
-                Column { TripsSection(listOf(drive), useMph = false, onShare = { _, _ -> }, onDelete = {}, onOpen = { opened++ }, preparing = drive.file) }
-            }
-        }
-        compose.onNodeWithText("Preparing the map file…").performClick()
-        assertEquals(0, opened)
-    }
-
-    @Test
     fun theCarsNameAndTheStatusOpenTheirOwnPages() {
         show(state())
         compose.onNode(hasClickLabel("Your cars")).performClick()
@@ -600,7 +539,7 @@ class ScreenRenderTest {
         // Straight back to the dashboard, not through the list.
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("KM/H").assertExists()
+        compose.onNodeWithText("km/h").assertExists()
         compose.onNode(hasClickLabel("Speed source")).performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Android Auto").assertExists()
@@ -653,12 +592,6 @@ class ScreenRenderTest {
         save("settings-location-off")
     }
 
-    @Test
-    fun noSavedDrives() {
-        showDrives(emptyList())
-        compose.onNodeWithText("No drives yet.").assertExists()
-    }
-
     /**
      * The README's pictures, with sample readings and drives, at 540 x 1145 pixels like
      * the earlier ones. Saved to `build/screens/readme-*.png` and copied into `docs/images` by hand.
@@ -673,11 +606,7 @@ class ScreenRenderTest {
 
     private fun readme(name: String, language: AppLanguage) {
         val shown = settings.copy(gView = GView.DRIVER, gRange = 1.5, language = language)
-        val drives = listOf(
-            SavedTrip(File("a"), TripSummary(1_794_480_000_000, 26 * 60, 18_400.0, 27.8, 0.48)),
-            SavedTrip(File("b"), TripSummary(1_794_390_000_000, 12 * 60, 7_900.0, 19.4, 0.36)),
-            SavedTrip(File("c"), TripSummary(1_794_300_000_000, 74 * 60, 96_200.0, 33.3, 0.52)),
-        )
+        val drives = SampleDrives.saveAll(folder.root)
         var screen by mutableStateOf(0)
         compose.setContent {
             when (screen) {
@@ -687,21 +616,43 @@ class ScreenRenderTest {
                         SettingsScreen(state().copy(trips = drives), shown, actions, onClose = {})
                     }
                 }
-                else -> DashTheme(CarTheme.DEFAULT) {
-                    Column(
-                        Modifier.fillMaxSize().background(Panel).verticalScroll(rememberScrollState()).padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        TripsSection(drives, useMph = false, onShare = { _, _ -> }, onDelete = {})
-                    }
-                }
+                else -> DashTheme(CarTheme.DEFAULT) { MapScreen(state().copy(trips = drives), shown, actions, onClose = {}, startDrive = drives.first().file.name) }
             }
         }
         save("readme-dashboard-$name")
         screen = 1
         save("readme-settings-$name")
         screen = 2
+        // The drive is read on another thread.
+        val profile = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo)
+        compose.waitUntil(10_000) { compose.onAllNodes(profile).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(profile).performSemanticsAction(SemanticsActions.SetProgress) { it(118f) }
         save("readme-drives-$name")
+    }
+
+    /** The main controls are named, and the map opens from the dashboard and comes back to it. */
+    @Test
+    fun theMapOpensFromTheDashboard() {
+        show(state())
+        listOf("Record", "Map", "Drive mode", "Settings").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        compose.onNodeWithContentDescription("Map").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Saved drives").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("km/h").assertIsDisplayed()
+    }
+
+    @Test
+    fun anUpdateIsOfferedAndSaysHowFarItIs() {
+        val update = app.zakhm.core.AvailableUpdate(99, "1.7.0", "The road you drove, on the app's own map.", "0".repeat(64), 1L)
+        var now by mutableStateOf<UpdateState>(UpdateState.Available(update))
+        compose.setContent { TelemetryScreen(state(), now, true, settings, actions) }
+        compose.onNodeWithText("Update available: 1.7.0").assertIsDisplayed()
+        save("update-available")
+        now = UpdateState.Downloading(update, 40)
+        compose.onNodeWithText("Downloading 1.7.0: 40%").assertIsDisplayed()
+        save("update-downloading")
     }
 
     @Test

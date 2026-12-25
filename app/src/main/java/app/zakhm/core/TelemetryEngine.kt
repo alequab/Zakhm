@@ -119,7 +119,23 @@ class TelemetryEngine {
     private var forward: Vec3? = null
     private var gravityUp: Vec3? = null
 
+    /** The angle comes from an earlier drive, or from before a break, and hasn't been compared yet with what the phone feels. */
+    private var mountUnchecked = false
+
+    /** [forward] was worked out on this drive, not only loaded from an earlier one. */
+    private var forwardFromThisDrive = false
+
     private var stopped = false
+
+    /** "Down" at each check of the latest stop: how the phone sits at rest, and how much that swings by itself. */
+    private val restDown = ArrayDeque<Pair<Double, Vec3>>()
+    private var pushedChecks = 0
+
+    /** Since when the car moves on the phone's word alone, with GPS still at 0 after a stop. NaN when it doesn't. */
+    private var movingByFeel = Double.NaN
+
+    /** The latest GPS reading was exactly 0. */
+    private var gpsAtZero = false
 
     private var lastUsableFix: SpeedFix? = null
     private var anchorTime = Double.NaN
@@ -154,6 +170,9 @@ class TelemetryEngine {
     /** The latest GPS reading next to the car's speed at the same moment, for the log. */
     var lastGpsCheck: GpsCheck? = null
         private set
+
+    /** Whether the speed comes from the phone's own feeling right now, with GPS still at 0 after a stop, for the log. */
+    val moveFelt: Boolean get() = !movingByFeel.isNaN()
 
     /** What the vibration said at the last stop check, for the log. */
     var lastStillness = Stillness.UNKNOWN
@@ -192,7 +211,7 @@ class TelemetryEngine {
         if (validDt) {
             val motion = up?.let { force - it * gravityMagnitude }
             // A hand's movements say nothing about the car's, so GPS alone carries the speed meanwhile.
-            val forwardAccel = if (fwd != null && motion != null && !inHand) motion dot fwd else null
+            val forwardAccel = if (fwd != null && motion != null && !inHand && !mountUnchecked) motion dot fwd else null
             speedFilter.predict(dt, forwardAccel)
             if (motion != null) smoothAndTrackPeaks(motion, dt)
         }
@@ -226,7 +245,7 @@ class TelemetryEngine {
         if (shaking) lastShake = time
         val up = mountUp
         val tracked = gravityUp
-        val tilted = up != null && tracked != null && angleBetween(up, tracked) > MOUNT_MOVED_RADIANS
+        val tilted = !mountUnchecked && up != null && tracked != null && angleBetween(up, tracked) > MOUNT_MOVED_RADIANS
         val settling = time - lastShake < HAND_SETTLE_SECONDS
 
         if (!inHand && (shaking || tilted)) {
@@ -270,8 +289,12 @@ class TelemetryEngine {
 
         // Each source reports a little late; once that delay is measured, the reading goes where it belongs.
         val timing = if (isCar) carTiming else gpsTiming
-        if (phoneSpeedKnown()) timing.add(stamped, reported, ::phoneSpeedAt) else timing.breakChain()
+        // While the angle looks wrong, the phone's side of the comparison is wrong too.
+        if (phoneSpeedKnown() && mountMismatches == 0) timing.add(stamped, reported, ::phoneSpeedAt) else timing.breakChain()
         val fixTime = stamped - (timing.lag ?: 0.0)
+
+        val wokeUp = !isCar && gpsAtZero && reported >= GPS_WAKE_SPEED && lastStillness != Stillness.PARKED && !inHand
+        if (!isCar) gpsAtZero = reported < GPS_ZERO_SPEED
 
         val measured: Double
         if (isCar) {
@@ -301,6 +324,17 @@ class TelemetryEngine {
             else -> gpsTrust.sigma(reportedSigma)
         }
         if (sigma > MAX_GPS_SIGMA) return
+        if (!isCar && gpsAtZero && !movingByFeel.isNaN()) {
+            // GPS is alive but still asleep after the stop, and the phone knows better.
+            lastUsableFix = fix.copy(time = stamped)
+            return
+        }
+        if (wokeUp) {
+            // The jump is GPS catching up, not a push of the car: nothing may be learned from it.
+            anchorTime = Double.NaN
+            mountCheckTime = Double.NaN
+            straightRun.clear()
+        }
         if (!inHand && mountWasMoved(fixTime, measured)) {
             resetMount()
             peaks = peaksBeforeMismatch
@@ -308,7 +342,7 @@ class TelemetryEngine {
         }
         val predicted = history.speedAt(fixTime)?.plus(speedFilter.cumulativeCorrection)
 
-        val accepted = speedFilter.update(measured, max(sigma, MIN_GPS_SIGMA), predicted ?: speedFilter.speed)
+        val accepted = speedFilter.update(measured, max(sigma, MIN_GPS_SIGMA), predicted ?: speedFilter.speed, certain = wokeUp)
         if (!accepted) return
         now = max(now, fixTime)
         // Kept with the time it was stamped, not moved back by its delay, as this says how fresh it is.
@@ -339,6 +373,9 @@ class TelemetryEngine {
         olderPeaks = peaks
     }
 
+    /** Whether the phone's angle was worked out on this drive, rather than loaded with a car. */
+    val angleFromThisDrive: Boolean get() = forwardFromThisDrive && !inHand
+
     fun mountCalibration(): MountCalibration? = mountUp?.let { MountCalibration(it, forward) }
 
     fun currentPeaks(): Peaks = peaks
@@ -355,31 +392,41 @@ class TelemetryEngine {
 
     /**
      * Switches to a saved car's calibration and peaks. The calibration is only a
-     * starting point: a phone tilted differently is caught at the next stop, and a
-     * phone turned differently is corrected by fresh forward learning.
+     * starting point: it's compared with what the phone feels before anything is shown
+     * from it, and a phone turned differently is corrected by fresh forward learning.
+     * Choosing a car doesn't move the phone, so an angle worked out on this drive stays.
      */
     fun loadCar(mount: MountCalibration?, savedPeaks: Peaks, learned: LearnedCar = LearnedCar()) {
-        resetMount()
+        if (!angleFromThisDrive) {
+            resetMount()
+            mountUp = mount?.up
+            gravityUp = mount?.up
+            forward = mount?.forward
+            mountUnchecked = mount != null
+            stopped = false
+        }
         stillnessModel = StillnessModel(learned.stillness)
         carTiming = SourceTiming(learned.carLag)
         gpsTiming = SourceTiming(learned.gpsLag)
         carScale = SpeedScale(learned.carScale)
         lastStillness = Stillness.UNKNOWN
-        mountUp = mount?.up
-        gravityUp = mount?.up
-        forward = mount?.forward
         peaks = savedPeaks
         rememberPeaksAsSafe()
-        inHand = false
         peakSignal = null
-        stopped = false
         lastStopCheck = Double.NEGATIVE_INFINITY
+    }
+
+    /** The app is back after a break, in which the phone may have been moved: its angle is compared again first. */
+    fun resume() {
+        mountUnchecked = mountUp != null
+        smoothedAccel = null
+        peakSignal = null
     }
 
     fun snapshot(): TelemetrySnapshot {
         val up = mountUp
         val fwd = forward
-        val motion = smoothedAccel?.takeIf { !inHand }
+        val motion = smoothedAccel?.takeIf { !inHand && !mountUnchecked }
         val longitudinal: Double?
         val lateral: Double?
         val total: Double?
@@ -434,7 +481,7 @@ class TelemetryEngine {
         if (stopped) return SpeedSource.STOPPED
         val age = now - fix.time
         return when {
-            age <= GPS_FRESH_SECONDS -> SpeedSource.LIVE
+            age <= LIVE_SECONDS -> SpeedSource.LIVE
             forward != null && age <= MAX_ESTIMATE_SECONDS &&
                 speedFilter.sigma <= MAX_ESTIMATE_SIGMA -> SpeedSource.ESTIMATED
             else -> SpeedSource.NO_SIGNAL
@@ -457,7 +504,7 @@ class TelemetryEngine {
         val held = peakSignal?.let { it + (smoothing2 - it) * peakAlpha } ?: smoothing2
         peakSignal = held
 
-        if (inHand) return
+        if (inHand || mountUnchecked) return
         val up = mountUp ?: return
         val fwd = forward ?: return
         val longitudinal = (held dot fwd) / STANDARD_GRAVITY
@@ -477,6 +524,28 @@ class TelemetryEngine {
         } finally {
             if (wasStopped && !stopped) settleMountAfterStop()
         }
+        if (mountUnchecked && !inHand) checkSavedMount(time)
+    }
+
+    /**
+     * Compares a saved angle with what the phone feels now. An old one shown unchecked put
+     * 0.7 G on the screen at walking pace, and wrote a brake peak of 0.98 G in a parked car.
+     */
+    private fun checkSavedMount(time: Double) {
+        val up = mountUp ?: return
+        val w = history.window(time - SAVED_MOUNT_WINDOW_SECONDS, time) ?: return
+        if (w.spanSeconds < STOP_WINDOW_SECONDS * 0.8) return
+        val off = angleBetween(up, w.meanForce.normalized())
+        if (off > MOUNT_MOVED_RADIANS) {
+            noteCalibrationLoss("the saved angle doesn't fit: %.1f deg".format(java.util.Locale.US, Math.toDegrees(off)))
+            resetMount()
+            return
+        }
+        mountUnchecked = false
+        // The gyroscope turned it with the phone, which may have been in a hand since.
+        gravityUp = up
+        smoothedAccel = null
+        peakSignal = null
     }
 
     private fun decideStopped(time: Double) {
@@ -488,13 +557,17 @@ class TelemetryEngine {
 
         val fix = lastUsableFix
         val gpsFresh = fix != null && time - fix.time <= GPS_FRESH_SECONDS
+        val fromGps = fix?.source != FixSource.CAR
         val still = stillnessModel.classify(w.forceStd, w.gyroStd)
         lastStillness = still
         if (still != Stillness.PARKED) parkedSince = Double.NaN else if (parkedSince.isNaN()) parkedSince = time
         // A smooth moment while rolling can look parked briefly; a parked car stays that way.
         val parkedForAWhile = !parkedSince.isNaN() && time - parkedSince >= PARKED_HOLD_SECONDS
+        if (stillMovingByFeel(time, parkedForAWhile) || (gpsFresh && fromGps && pullsAway(time))) {
+            stopped = false
+            return
+        }
         if (gpsFresh) learnStillness(time, w, fix!!)
-        val fromGps = fix?.source != FixSource.CAR
 
         // A car on a smooth road can feel still, so the measured speed has the final say when it's
         // available. The exception: a small GPS speed while this car's learned vibration says
@@ -523,6 +596,65 @@ class TelemetryEngine {
         val turning = (w.meanGyro - gyroBias).norm
         stopped = w.forceStd < forceLimit && w.gyroStd < gyroLimit && turning < STOP_GYRO_MEAN * hold
         if (stopped) onStopped(time, w)
+    }
+
+    /**
+     * Notices the car pulling away while GPS still says 0. After a stop, GPS held 0 for up to
+     * 5 s in the logs, and once jumped from it straight to 28 km/h. The push is measured against how the
+     * phone sat while the car stood, with any tilt since then, which the gyroscope sees, taken
+     * out: someone getting in rocks the car, but doesn't push it forward for a second.
+     */
+    private fun pullsAway(time: Double): Boolean {
+        val push = if (gpsAtZero && !inHand && !mountUnchecked) pushFromRest(time) else null
+        if (push == null || push.forward < max(MIN_PULL_AWAY_PUSH, push.swing * PUSH_OVER_SWING) || push.forward < push.total * MIN_FORWARD_SHARE) {
+            pushedChecks = 0
+            return false
+        }
+        if (++pushedChecks < PULL_AWAY_CHECKS) return false
+        pushedChecks = 0
+        movingByFeel = time
+        // Meanwhile the start of the push was being taken for a tilt.
+        gravityUp = push.up
+        speedFilter.restartFrom(max(push.gainedSpeed, 0.0), PULL_AWAY_SIGMA)
+        return true
+    }
+
+    /** What the phone has felt since the car stood still, against [swing], the most it felt while standing. */
+    private class Push(val forward: Double, val total: Double, val swing: Double, val gainedSpeed: Double, val up: Vec3)
+
+    private fun pushFromRest(time: Double): Push? {
+        val fwd = forward ?: return null
+        // Without a gyroscope, a tilt can't be told from a push.
+        if (lastGyroTime.isNaN() || time - lastGyroTime > MAX_SENSOR_GAP) return null
+        // The last second is what's being judged, so it isn't part of the rest.
+        val rest = restDown.filter { it.first <= time - PUSH_SECONDS }
+        if (rest.size < MIN_REST_CHECKS || time - rest.last().first > MAX_REST_AGE_SECONDS) return null
+        val down = rest.fold(Vec3.ZERO) { sum, it -> sum + it.second }.normalized()
+        val end = rest.last().first
+        // Each check is itself an average over the window before it.
+        val middle = (rest.first().first - STOP_WINDOW_SECONDS + end) / 2
+        val turnRate = (history.window(middle, time) ?: return null).meanGyro - gyroBias
+        fun upAt(at: Double) = (down + (down cross turnRate) * (at - middle)).normalized()
+        fun motion(from: Double) = history.window(from, time)?.let { it.meanForce - upAt((from + time) / 2) * gravityMagnitude }
+        val now = motion(time - PUSH_SECONDS) ?: return null
+        val since = motion(end) ?: return null
+        return Push(
+            forward = now dot fwd,
+            total = now.perpendicularTo(down).norm,
+            swing = rest.maxOf { abs((it.second - down) dot fwd) } * gravityMagnitude,
+            gainedSpeed = (since dot fwd) * (time - end),
+            up = upAt(time),
+        )
+    }
+
+    /** Whether the car still moves by feel: until GPS wakes up, the car slows down again, or it has gone on too long to be true. */
+    private fun stillMovingByFeel(time: Double, parked: Boolean): Boolean {
+        val since = time - movingByFeel
+        if (since.isNaN()) return false
+        val over = !gpsAtZero || inHand || parked || forward == null || since > MAX_FEEL_SECONDS ||
+            (since > PUSH_SECONDS && speedFilter.speed < GPS_STOPPED_SPEED)
+        if (over) movingByFeel = Double.NaN
+        return !over
     }
 
     /**
@@ -653,7 +785,12 @@ class TelemetryEngine {
             mountUp = measuredUp
             gravityUp = measuredUp
         } else {
-            gravityUp = (gravityUp!! + (measuredUp - gravityUp!!) * STOPPED_BLEND).normalized()
+            gravityUp = if (mountUnchecked) measuredUp else (gravityUp!! + (measuredUp - gravityUp!!) * STOPPED_BLEND).normalized()
+            if (mountUnchecked) {
+                mountUnchecked = false
+                smoothedAccel = null
+                peakSignal = null
+            }
             // Kept for when the stop ends; see settleMountAfterStop.
             stopRecent.addLast(time to measuredUp)
             while (stopRecent.first().first < time - STOP_END_DISCARD_SECONDS) {
@@ -661,6 +798,8 @@ class TelemetryEngine {
                 stopSettledSeconds += STOP_CHECK_INTERVAL
             }
         }
+        restDown.addLast(time to measuredUp)
+        while (time - restDown.first().first > REST_SECONDS + PUSH_SECONDS) restDown.removeFirst()
         speedFilter.updateStopped()
     }
 
@@ -689,6 +828,13 @@ class TelemetryEngine {
         mountUp = null
         gravityUp = null
         forward = null
+        mountUnchecked = false
+        forwardFromThisDrive = false
+        restDown.clear()
+        movingByFeel = Double.NaN
+        // What the phone felt with a wrong angle would teach a false delay: it once came out at 1.7 s.
+        carTiming.forgetReadings()
+        gpsTiming.forgetReadings()
         learner.reset()
         anchorTime = Double.NaN
         smoothedAccel = null
@@ -802,7 +948,10 @@ class TelemetryEngine {
             // A left turn pushes toward the car's left, and left crossed with up is forward.
             learner.add(turnAccel, motion cross up)
         }
-        learner.estimate(up)?.let { forward = it }
+        learner.estimate(up)?.let {
+            forward = it
+            forwardFromThisDrive = true
+        }
 
         val fwd = forward ?: return
         val expectedMotion = fwd * speedChangeRate + (up cross fwd) * (averageSpeed * yawRate)
@@ -835,6 +984,9 @@ class TelemetryEngine {
         const val MAX_FIX_LEAD = 0.5
 
         const val GPS_FRESH_SECONDS = 2.0
+
+        /** One reading may go missing before the signal counts as lost, or the status flashes for an instant. */
+        const val LIVE_SECONDS = 2.5
         const val MAX_ESTIMATE_SECONDS = 12.0
         const val MAX_ESTIMATE_SIGMA = 3.0
 
@@ -863,6 +1015,40 @@ class TelemetryEngine {
         const val STOP_GYRO_STD_NO_GPS = 0.02
         const val STOP_GYRO_MEAN = 0.05
         const val GPS_STOPPED_SPEED = 0.8
+
+        /** GPS says exactly 0 at a stop, and holds it for a while after. */
+        const val GPS_ZERO_SPEED = 0.03
+
+        /** About 8 km/h. All 68 jumps from 0 to this or more in the logs were the car really moving. */
+        const val GPS_WAKE_SPEED = 2.2
+
+        /** How far back a saved angle is compared: long enough for a pull or a bend not to look like a tilt. */
+        const val SAVED_MOUNT_WINDOW_SECONDS = 2.0
+
+        /** A push of 0.05 G over a second, felt three checks in a row, is a car pulling away. */
+        const val PUSH_SECONDS = 1.0
+
+        const val REST_SECONDS = 4.0
+        const val MIN_REST_CHECKS = 20
+
+        /**
+         * And clearly more than the swing felt while standing. At a stop on GPS's word the car may
+         * still creep and brake in a queue; that swing raises the bar, or standing still after the
+         * brake would feel like a push.
+         */
+        const val PUSH_OVER_SWING = 1.5
+        const val MIN_PULL_AWAY_PUSH = 0.5
+        const val PULL_AWAY_CHECKS = 3
+
+        /** A car pulls away forward; a push that is mostly sideways is something else. */
+        const val MIN_FORWARD_SHARE = 0.7
+        const val PULL_AWAY_SIGMA = 0.5
+
+        /** The gyroscope carries "down" from the stop this long without drifting. */
+        const val MAX_REST_AGE_SECONDS = 6.0
+
+        /** GPS held 0 for up to 5 s in the logs. */
+        const val MAX_FEEL_SECONDS = 8.0
 
         /** About 14 km/h. Faster than any GPS drift seen while parked, so it's always believed. */
         const val MAX_PARKED_GPS_SPEED = 4.0
