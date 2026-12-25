@@ -124,9 +124,9 @@
 
 ```mermaid
 flowchart RL
-    A["GPS أو OBD-II أو Android Auto"] -- "السرعة" --> C["مرشح كالمان"]
-    B["مقياس التسارع والجيروسكوب"] -- "الحركة" --> C
-    C --> D["السرعة وقوة G"]
+    A["⁧GPS أو OBD-II⁩<br>⁧أو Android Auto⁩"] -- "السرعة" --> C["مرشح كالمان"]
+    B["⁧مقياس التسارع⁩<br>⁧والجيروسكوب⁩"] -- "الحركة" --> C
+    C --> D["⁧السرعة وقوة G⁩"]
 ```
 
 </div>
@@ -316,9 +316,9 @@ Google Earth keeps every drive it opens, and won't open the same file twice. For
 
 ```mermaid
 flowchart LR
-    A["GPS, OBD-II or Android Auto"] -- "speed" --> C["Kalman filter"]
-    B["Accelerometer and gyroscope"] -- "motion" --> C
-    C --> D["Speed and G-force"]
+    A["GPS, OBD-II<br>or Android Auto"] -- "speed" --> C["Kalman filter"]
+    B["Accelerometer<br>and gyroscope"] -- "motion" --> C
+    C --> D["Speed<br>and G-force"]
 ```
 
 ### Safety and privacy
