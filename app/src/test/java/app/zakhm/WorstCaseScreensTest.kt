@@ -214,6 +214,7 @@ class WorstCaseScreensTest {
     @Test
     @Config(qualifiers = "ar-w320dp-h568dp-port-xhdpi", fontScale = 1.5f)
     fun debugChannelAsksForItsKey() {
+        org.junit.Assume.assumeFalse("Google Play's build has no channels", BuildConfig.PLAY_BUILD)
         compose.setContent {
             DashTheme(CarTheme.DEFAULT) {
                 Box(Modifier.fillMaxSize().background(Background).padding(horizontal = 12.dp, vertical = 8.dp)) {

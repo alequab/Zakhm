@@ -37,6 +37,7 @@ import app.zakhm.core.GpsTrust
 import app.zakhm.core.SpeedFix
 import app.zakhm.core.SpeedInput
 import app.zakhm.core.SpeedRouter
+import app.zakhm.core.SpeedSource
 import app.zakhm.core.TelemetryEngine
 import app.zakhm.core.TelemetrySnapshot
 import app.zakhm.core.TripFile
@@ -83,6 +84,8 @@ data class TelemetryUiState(
     val position: LivePosition? = null,
     /** The points of the drive being recorded so far; empty when none is. */
     val road: List<TripPoint> = emptyList(),
+    /** The phone isn't in its place yet: speed, G-force and peaks begin with a swipe. */
+    val waitingForSwipe: Boolean = false,
 )
 
 /** The latest GPS position, with the way the car was going. */
@@ -107,6 +110,13 @@ class TelemetryController(private val context: Context) {
     val state: StateFlow<TelemetryUiState> = _state
 
     private var running = false
+
+    /** Until the swipe that says the phone is in its place, nothing it feels is used. */
+    private var waiting = true
+    private var stoppedAt = 0L
+
+    /** Since when the phone has been in a hand with the car standing still, or 0. */
+    private var heldSince = 0L
     private var satellitesUsed: Int? = null
     private var gpsEnabled = true
 
@@ -161,6 +171,7 @@ class TelemetryController(private val context: Context) {
 
     private val sensorListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
+            if (waiting) return
             val v = event.values
             when (event.sensor.type) {
                 Sensor.TYPE_ACCELEROMETER -> {
@@ -202,7 +213,7 @@ class TelemetryController(private val context: Context) {
             )
             if (BuildConfig.DEBUG_BUILD) logGpsReading(location)
             val line = DriveLog.gps(location.elapsedRealtimeNanos, speed, speedAccuracy, horizontalAccuracy)
-            if (BuildConfig.DEBUG_BUILD) capture.fix(line)
+            if (BuildConfig.DEBUG_BUILD && !waiting) capture.fix(line)
             record(line)
             position = LivePosition(
                 location.latitude,
@@ -284,7 +295,8 @@ class TelemetryController(private val context: Context) {
     fun start() = handler.post {
         if (running) return@post
         running = true
-        engine.resume()
+        val awayMs = SystemClock.elapsedRealtime() - stoppedAt
+        if (!waiting && awayMs > MAX_AWAY_MS) waitForSwipe("the app was left for ${awayMs / 60_000} min") else engine.resume()
         DebugLog.log("APP", "started, accelerometer=${sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null} gyroscope=${sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null}")
         sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let {
             sensorManager.registerListener(sensorListener, it, SENSOR_PERIOD_US, handler)
@@ -322,6 +334,8 @@ class TelemetryController(private val context: Context) {
     fun stop() = handler.post {
         if (!running) return@post
         running = false
+        stoppedAt = SystemClock.elapsedRealtime()
+        heldSince = 0
         DebugLog.log("APP", "stopped")
         lastPublish = 0
         DebugLog.sendNow()
@@ -423,12 +437,46 @@ class TelemetryController(private val context: Context) {
         publish()
     }
 
+    /** The phone is in its place: speed and G-force begin. */
+    fun beginReadings() = handler.post {
+        if (!waiting) return@post
+        waiting = false
+        if (notice == context.getString(R.string.notice_swipe_first)) noticeUntil = 0
+        DebugLog.log("SWIPE", "readings begin")
+        publish()
+    }
+
+    private fun waitForSwipe(why: String) {
+        waiting = true
+        heldSince = 0
+        engine.setAside()
+        DebugLog.log("SWIPE", "waiting again: $why")
+    }
+
+    /**
+     * Notices the phone being taken out of its place, but only while the car surely stands still: on the move
+     * the speed must never go away.
+     */
+    private fun checkPickedUp(s: TelemetrySnapshot) {
+        val standing = s.speedSource != SpeedSource.ESTIMATED && s.speedMps.let { it != null && it <= STANDING_MPS }
+        val time = SystemClock.elapsedRealtime()
+        when {
+            !s.phoneInHand || !standing || recorder != null -> heldSince = 0
+            heldSince == 0L -> heldSince = time
+            time - heldSince >= PICKED_UP_MS -> waitForSwipe("the phone was picked up while the car stood still")
+        }
+    }
+
     fun calibrate() = handler.post { engine.requestCalibration() }
 
     fun resetPeaks() = handler.post { engine.resetPeaks() }
 
     fun toggleRecording() = handler.post {
-        if (recorder != null) stopRecordingNow() else startRecordingNow()
+        when {
+            recorder != null -> stopRecordingNow()
+            waiting -> showNotice(R.string.notice_swipe_first)
+            else -> startRecordingNow()
+        }
         publish()
     }
 
@@ -800,7 +848,7 @@ class TelemetryController(private val context: Context) {
         if (!router.onCarFix(source, nanos / 1e9)) return
         engine.onSpeedFix(SpeedFix(nanos / 1e9, metersPerSecond.toDouble(), sigma.toDouble(), null, FixSource.CAR))
         val line = DriveLog.car(nanos, metersPerSecond, sigma)
-        if (BuildConfig.DEBUG_BUILD) capture.fix(line)
+        if (BuildConfig.DEBUG_BUILD && !waiting) capture.fix(line)
         record(line)
     }
 
@@ -819,7 +867,7 @@ class TelemetryController(private val context: Context) {
             DebugLog.log("CAL", "lost: ${engine.lastCalibrationLoss}")
         }
         val now = SystemClock.elapsedRealtime()
-        capture.check(s, now)?.let { DebugLog.logBlock(it) }
+        if (!waiting) capture.check(s, now)?.let { DebugLog.logBlock(it) }
         logTrace(state, now)
         if (now - lastPeriodicLog < PERIODIC_LOG_MS) return
         val seconds = (now - lastPeriodicLog) / 1000.0
@@ -861,7 +909,7 @@ class TelemetryController(private val context: Context) {
             "T",
             String.format(
                 Locale.US,
-                "v=%s gps=%s acc=%s obd=%s sig=%s g=%s lo=%s la=%s src=%s act=%s cal=%s stop=%d hand=%d feel=%d sat=%s",
+                "v=%s gps=%s acc=%s obd=%s sig=%s g=%s lo=%s la=%s src=%s act=%s cal=%s stop=%d hand=%d feel=%d sat=%s wait=%d",
                 // "-" means no speed yet, so it can't be mistaken for a real reading.
                 s.speedMps?.let { "%.1f".format(Locale.US, it * 3.6) } ?: "-",
                 lastGpsSpeed?.let { "%.1f".format(Locale.US, it * 3.6f) } ?: "-",
@@ -879,6 +927,7 @@ class TelemetryController(private val context: Context) {
                 if (s.phoneInHand) 1 else 0,
                 if (engine.moveFelt) 1 else 0,
                 satellitesUsed?.toString() ?: "-",
+                if (waiting) 1 else 0,
             ),
         )
     }
@@ -913,7 +962,10 @@ class TelemetryController(private val context: Context) {
             worstPublishLag = maxOf(worstPublishLag, startedAt - lastPublish - PUBLISH_INTERVAL_MS)
         }
         lastPublish = startedAt
-        val snapshot = engine.snapshot()
+        if (running && !waiting) checkPickedUp(engine.snapshot())
+        if (running && waiting) engine.passTime(SystemClock.elapsedRealtimeNanos() / 1e9)
+        // While it's being put in its place the phone counts as held, so the screen turns with it.
+        val snapshot = engine.snapshot().let { if (waiting) it.copy(speedMps = null, phoneInHand = true) else it }
         if (tripWriter != null) tripRecorder.onG(snapshot.longitudinalG, snapshot.lateralG)
         val current = TelemetryUiState(
             snapshot = snapshot,
@@ -935,6 +987,7 @@ class TelemetryController(private val context: Context) {
             trips = trips,
             position = position,
             road = road,
+            waitingForSwipe = waiting,
         )
         _state.value = current
         if (BuildConfig.DEBUG_BUILD) logState(current)
@@ -1082,6 +1135,18 @@ class TelemetryController(private val context: Context) {
         const val OBD_PROBE_RETRY_MS = 60_000L
         const val MAX_TRIP_POSITION_ERROR_M = 50f
         const val NOTICE_MS = 6000L
+
+        /** Longer away than this, the phone has probably been out of its place. */
+        const val MAX_AWAY_MS = 5 * 60_000L
+
+        /**
+         * In the logs a press on a standing phone counts as a hand for up to 3.7 s. A hand on it for 5 s, with the car
+         * standing all along, came 34 times, and never within 10 s of driving off.
+         */
+        const val PICKED_UP_MS = 5_000L
+
+        /** GPS says less than this at a stop. */
+        const val STANDING_MPS = 0.8
 
         /** Under walking pace GPS direction is noise. */
         const val MIN_HEADING_MPS = 1.5f

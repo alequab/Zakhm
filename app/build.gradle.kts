@@ -11,6 +11,9 @@ val signing = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
+// Google Play forbids an app from it to update itself, so -PzakhmPlayBuild=true leaves the updater out.
+val playBuild = providers.gradleProperty("zakhmPlayBuild").getOrElse("false") == "true"
+
 android {
     namespace = "app.zakhm"
     compileSdk = 37
@@ -19,12 +22,15 @@ android {
         applicationId = "app.zakhm"
         minSdk = 26
         targetSdk = 36
-        versionCode = 29
+        versionCode = 30
         val debugBuild = providers.gradleProperty("zakhmDebugBuild").getOrElse("false") == "true"
-        versionName = "1.7.0" + if (debugBuild) "-debug" else ""
+        versionName = "1.8.0" + if (debugBuild) "-debug" else ""
+        check(!(playBuild && debugBuild)) { "The debug build carries a key, so it can't go to Google Play." }
 
-        val updateUrl = providers.gradleProperty("zakhmUpdateUrl").getOrElse("")
-        buildConfigField("String", "UPDATE_URL", "\"$updateUrl\"")
+        val server = providers.gradleProperty("zakhmUpdateUrl").getOrElse("").trim().trimEnd('/')
+        buildConfigField("boolean", "PLAY_BUILD", playBuild.toString())
+        buildConfigField("String", "UPDATE_URL", if (playBuild) "\"\"" else "\"$server\"")
+        buildConfigField("String", "REPORTS_URL", if (server.isEmpty()) "\"\"" else "\"$server/metrics\"")
         buildConfigField("boolean", "DEBUG_BUILD", debugBuild.toString())
         buildConfigField("String", "UPDATE_CHANNEL", if (debugBuild) "\"DEBUG\"" else "\"STABLE\"")
         val debugKey = if (debugBuild) providers.gradleProperty("zakhmDebugKey").getOrElse("") else ""
@@ -47,8 +53,13 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (playBuild) proguardFiles("proguard-play.pro")
             signingConfig = signingConfigs.findByName("release")
         }
+    }
+
+    if (!playBuild) {
+        for (type in listOf("debug", "release")) sourceSets.getByName(type).manifest.srcFile("src/updater/AndroidManifest.xml")
     }
 
     buildFeatures {

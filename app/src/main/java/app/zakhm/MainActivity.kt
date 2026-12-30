@@ -21,6 +21,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.LocaleList
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.FrameMetrics
 import android.view.WindowManager
@@ -45,6 +46,7 @@ import app.zakhm.core.MapLinks
 import app.zakhm.core.SpeedInput
 import app.zakhm.core.TripExport
 import app.zakhm.core.UpdateChannel
+import app.zakhm.core.UsageReport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -76,8 +78,38 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
         checkForUpdate()
     }
 
+    private val reports = UsageReports(application)
+    private var usage: UsageReport? = null
+
+    private val _sendReports = MutableStateFlow(if (reports.available) reports.on else null)
+    val sendReports: StateFlow<Boolean?> = _sendReports
+
+    fun setSendReports(on: Boolean) {
+        reports.turn(on)
+        _sendReports.value = on
+        usage = if (on) usage ?: UsageReport(SystemClock.elapsedRealtime()) else null
+    }
+
+    fun opened() {
+        if (usage == null && reports.on) usage = UsageReport(SystemClock.elapsedRealtime())
+    }
+
+    fun left() {
+        val report = usage ?: return
+        usage = null
+        reports.add(report.values(SystemClock.elapsedRealtime()))
+        reports.sendSoon()
+    }
+
     init {
         checkForUpdate()
+        reports.sendSoon()
+        CrashNote.write = { error ->
+            usage?.let { reports.add(it.values(SystemClock.elapsedRealtime()) + ("crash" to UsageReport.crash(error))) }
+        }
+        viewModelScope.launch {
+            controller.state.collect { usage?.see(SystemClock.elapsedRealtime(), it) }
+        }
         // The user can say no on Android's screen, which mustn't leave the banner stuck on "installing".
         viewModelScope.launch {
             InstallEvents.ended.collect { cancelled ->
@@ -116,6 +148,7 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun startUpdate() {
+        if (BuildConfig.PLAY_BUILD) return
         val current = _update.value
         if (current is UpdateState.Downloading || current is UpdateState.Installing) return
         val found = current.update ?: return
@@ -245,6 +278,7 @@ class MainActivity : ComponentActivity() {
             val state by controller.state.collectAsStateWithLifecycle()
             val update by viewModel.update.collectAsStateWithLifecycle()
             val debugKeyRefused by viewModel.debugKeyRefused.collectAsStateWithLifecycle()
+            val sendReports by viewModel.sendReports.collectAsStateWithLifecycle()
             // Portrait while the phone is handled; the mount's way round again once it's left alone.
             val inHand = state.snapshot.phoneInHand
             LaunchedEffect(inHand) {
@@ -255,7 +289,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             // The dashboard redraws many times a second, and none of this changes with it.
-            val settings = remember(useMph, rotation, pairedDevices, scannedDevices, scanning, needsBluetoothPermission, chosenLanguage, gView, gRange, gStyle, bluetoothOff, driveMode, updateChannel, hasDebugKey, debugKeyRefused, preparingTrip, openedInEarth, exportNotice) {
+            val settings = remember(useMph, rotation, pairedDevices, scannedDevices, scanning, needsBluetoothPermission, chosenLanguage, gView, gRange, gStyle, bluetoothOff, driveMode, updateChannel, hasDebugKey, debugKeyRefused, sendReports, preparingTrip, openedInEarth, exportNotice) {
                 ScreenSettings(
                     useMph = useMph,
                     rotation = rotation,
@@ -272,6 +306,7 @@ class MainActivity : ComponentActivity() {
                     updateChannel = updateChannel,
                     needsDebugKey = updateChannel == UpdateChannel.DEBUG && (!hasDebugKey || debugKeyRefused),
                     debugKeyRefused = debugKeyRefused,
+                    sendReports = sendReports,
                     preparingTrip = preparingTrip,
                     openedInEarth = openedInEarth,
                     exportNotice = exportNotice,
@@ -286,6 +321,7 @@ class MainActivity : ComponentActivity() {
         val controller = viewModel.controller
         return ScreenActions(
             requestPermission = ::requestPermission,
+            beginReadings = { controller.beginReadings() },
             calibrate = { controller.calibrate() },
             resetPeaks = { controller.resetPeaks() },
             setUseMph = ::setUnits,
@@ -332,6 +368,7 @@ class MainActivity : ComponentActivity() {
                 hasDebugKey = key.isNotBlank()
                 viewModel.chooseChannel(UpdateChannel.DEBUG, key)
             },
+            setSendReports = viewModel::setSendReports,
         )
     }
 
@@ -349,6 +386,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        viewModel.opened()
         hasPermission = checkPermission()
         if (hasPermission) viewModel.controller.start()
     }
@@ -356,7 +394,10 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         stopScan()
-        if (!isChangingConfigurations) viewModel.controller.stop()
+        if (!isChangingConfigurations) {
+            viewModel.controller.stop()
+            viewModel.left()
+        }
     }
 
     private fun checkPermission() =
@@ -376,13 +417,13 @@ class MainActivity : ComponentActivity() {
         }
         preferences.edit().putBoolean(KEY_ASKED_LOCATION, true).apply()
         val permissions = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) permissions += Manifest.permission.POST_NOTIFICATIONS
+        if (!BuildConfig.PLAY_BUILD && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) permissions += Manifest.permission.POST_NOTIFICATIONS
         permissionRequest.launch(permissions.toTypedArray())
     }
 
     /** For people who allowed location before update notifications existed. Asks only once. */
     private fun askForNotificationsOnce() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (BuildConfig.PLAY_BUILD || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         if (preferences.getBoolean(KEY_ASKED_NOTIFICATIONS, false)) return
         preferences.edit().putBoolean(KEY_ASKED_NOTIFICATIONS, true).apply()
         permissionRequest.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))

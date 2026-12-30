@@ -95,9 +95,12 @@
 
 **أول استخدام:**
 
-1. ثبّت الهاتف جيدًا في حامل والسيارة متوقفة، واتركه ثابتًا بضع ثوانٍ.
-2. انتظر في الخارج حتى تختفي رسالة GPS.
-3. قُد بشكل طبيعي، فتختفي رسالة المعايرة بعد أن تسرّع ثم تبطئ قليلًا، أو تنعطف يمينًا ويسارًا.
+1. ثبّت الهاتف جيدًا في حامل والسيارة متوقفة.
+2. اسحب على الشاشة لتبدأ السرعة وقوة G، ثم اترك الهاتف ثابتًا بضع ثوانٍ. لا يقيس التطبيق شيئًا قبل السحب، فلا تُحسب حركة الهاتف في يدك.
+3. انتظر في الخارج حتى تختفي رسالة GPS.
+4. قُد بشكل طبيعي، فتختفي رسالة المعايرة بعد أن تسرّع ثم تبطئ قليلًا، أو تنعطف يمينًا ويسارًا.
+
+يطلب التطبيق السحب من جديد إذا فتحته بعد غياب أكثر من 5 دقائق، أو أخذت الهاتف من مكانه والسيارة واقفة.
 
 إذا حرّكت الهاتف داخل الحامل، فسيعيد التطبيق المعايرة غالبًا من تلقاء نفسه. ويمكنك أيضًا الضغط على أيقونة الإعدادات ثم **الأدوات** ثم **معايرة**.
 
@@ -137,11 +140,13 @@ flowchart RL
 - **ثبّت الهاتف في حامل متين.** فالحامل المهتز يضيف أخطاء لا يستطيع التطبيق إزالتها بالكامل.
 - **موقعك يبقى في هاتفك ما لم تصدّر رحلة.** يُستخدم لقراءة سرعة GPS، ولإظهار السيارة على خريطة التطبيق، ولحفظ مسار الرحلة وارتفاعها عندما تسجّلها فقط. ولا تُنزّل الخريطة شيئًا ولا ترسل شيئًا. وعندما تصدّر رحلة، يحصل التطبيق الذي تختاره على مسارها. وإذا اخترت خرائط Google، فتُرسَل إلى Google أماكن على طول الطريق، عددها 11 على الأكثر.
 - **بياناتك على هاتفك.** تبقى السيارات المحفوظة، بما فيها رقم الهيكل وعنوان محوّل البلوتوث، في مساحة التخزين الخاصة بالتطبيق. تحتوي الرحلات المحفوظة على مسار السيارة، فتبقى في مساحة التطبيق الخاصة ولا تغادر الهاتف إلا إذا صدّرت إحداها. أما ملف البيانات الخام للحساسات فلا يحتوي على موقع أو رقم هيكل.
-- **الإنترنت للتحديثات فقط.** عند كل تشغيل وكل 12 ساعة في الخلفية، يسأل التطبيق خادم التحديث عن أحدث إصدار، ولا يُنزّل التحديث إلا إذا ضغطت **تحديث**. لا ترسل هذه الطلبات أي بيانات حساسات أو موقع، لكن يمكن للخادم رؤية عنوان IP الخاص بك كما في أي طلب عبر الإنترنت.
+- **الإنترنت للتحديثات، وللتقارير إن شغّلتها.** عند كل تشغيل وكل 12 ساعة في الخلفية، يسأل التطبيق خادم التحديث عن أحدث إصدار، ولا يُنزّل التحديث إلا إذا ضغطت **تحديث**. لا ترسل هذه الطلبات أي بيانات حساسات أو موقع، لكن يمكن للخادم رؤية عنوان IP الخاص بك كما في أي طلب عبر الإنترنت.
+- **تقارير الاستخدام متوقفة حتى تشغّلها.** تجد الخيار في الإعدادات ثم **الأدوات** ثم **ساعد في تحسين زخم**. وإذا شغّلتها، يصل إلى المطوّر بعد كل استخدام تقرير فيه طراز الهاتف، وإصدار أندرويد وإصدار التطبيق، ومدة فتح التطبيق، ومصدر السرعة ودقته، والمدة التي احتاجتها قراءة GPS وقوة G لتبدأ وعدد مرات انقطاعها، وهل اتصل محوّل OBD-II، وعدد الرحلات التي سجّلتها، ومكان الخلل إذا توقف التطبيق فجأة. يحمل التقرير رقمًا عشوائيًا، ولا يتضمن موقعك أو سرعتك أو قيم G أو سيارتك أبدًا. وتُحذف التقارير بعد 90 يومًا. وإذا أوقفت الخيار، حُذف الرقم وكل تقرير في الهاتف لم يُرسل بعد.
 
 ### ما يجب معرفته
 
-- جرى تشغيل التطبيق على هاتفين بنظامَي أندرويد 13 و17 وفي رحلات حقيقية قليلة، واجتازت حساباته الاختبارات على رحلات محاكاة. لكن لم تُقارَن دقته بعد بجهاز قياس مرجعي.
+- جرى تشغيل التطبيق على ثلاثة هواتف بأنظمة أندرويد 11 و13 و17، وفي رحلات حقيقية قليلة، واجتازت حساباته الاختبارات على رحلات محاكاة. لكن لم تُقارَن دقته بعد بجهاز قياس مرجعي.
+- السحب للبدء جديد في الإصدار 1.8.0. وقد جُرِّب على هاتف ثابت، ولم يُجرَّب بعد في رحلة حقيقية.
 - الخريطة وخيارات التصدير الجديدة وعرض السرعة عند الانطلاق جديدة في الإصدار 1.7.0. وقد اختُبرت على رحلات مسجّلة ورحلات محاكاة، ولم تُختبر بعد في رحلة جديدة. وفي 10 تسجيلات قصيرة من رحلات حقيقية، كان الخطأ المعتاد في السرعة دون OBD-II نحو 2.3 كم/س مقارنة بسرعة السيارة نفسها، بعد أن كان 3.2 كم/س.
 - لم يُجرَّب بعد فتح رحلة في خرائط Google أو OsmAnd أو Organic Maps على هاتف.
 - في رحلة قصيرة، قرأ التطبيق السرعة ورقم الهيكل من سيارة حقيقية عبر محوّل OBD-II يعمل بتقنية Bluetooth LE. ولم تُجرَّب المحوّلات الكلاسيكية ولا Android Auto مع جهاز أو سيارة حقيقية.
@@ -289,9 +294,12 @@ flowchart RL
 
 **First use:**
 
-1. Fix the phone firmly in a mount while the car is parked, and keep it still for a few seconds.
-2. Wait outside until the GPS message clears.
-3. Drive normally. The calibration message clears once you've sped up and slowed down a little, or turned both ways.
+1. Fix the phone firmly in a mount while the car is parked.
+2. Swipe on the screen to start speed and G-force, then leave the phone still for a few seconds. The app measures nothing before the swipe, so the phone moving in your hand doesn't count.
+3. Wait outside until the GPS message clears.
+4. Drive normally. The calibration message clears once you've sped up and slowed down a little, or turned both ways.
+
+The app asks for the swipe again when you open it after more than 5 minutes away, or when you pick the phone up while the car stands still.
 
 If you move the phone in its mount, the app will usually calibrate again by itself. You can also tap the settings icon, then **Tools**, then **Calibrate**.
 
@@ -327,11 +335,13 @@ flowchart LR
 - **Use a firm mount.** A shaky mount adds errors the app can't fully remove.
 - **Your location stays on your phone unless you export a drive.** It's used to read GPS speed, to show the car on the app's map, and to save a drive's path and height only while you record one. The map downloads nothing and sends nothing. When you export a drive, the app you choose gets its path. If you choose Google Maps, up to 11 places along the road are sent to Google.
 - **Your data stays on your phone.** Saved cars, including any VIN or Bluetooth adapter address, stay in the app's private storage. Saved drives hold the car's path, so they stay in the app's private storage and leave the phone only when you export one. The raw sensor data file contains no position or VIN.
-- **Internet for updates only.** Each time it starts and every 12 hours in the background, the app asks an update server for the newest version, and only downloads it if you tap **Update**. These requests send no sensor or location data, though the server can see your IP address, as with any internet request.
+- **Internet for updates, and for reports if you turn them on.** Each time it starts and every 12 hours in the background, the app asks an update server for the newest version, and only downloads it if you tap **Update**. These requests send no sensor or location data, though the server can see your IP address, as with any internet request.
+- **Usage reports are off until you turn them on.** The choice is in settings, then **Tools**, then **Help improve Zakhm**. After each use, a report then goes to the developer with the phone's model, the Android and app versions, how long the app was open, the speed source and how exact it was, how long GPS and G-force took to start and how often they were lost, whether the OBD-II adapter connected, how many drives you recorded, and where the app crashed. It carries a random number, and never your location, speed, G values or car. Reports are deleted after 90 days. When you turn the choice off, the number and any report still waiting on the phone are deleted.
 
 ### Good to know
 
-- The app has run on two phones, with Android 13 and 17, and on a few real drives, and its calculations pass tests on simulated drives. Its accuracy hasn't been compared with a reference instrument yet.
+- The app has run on three phones, with Android 11, 13 and 17, and on a few real drives, and its calculations pass tests on simulated drives. Its accuracy hasn't been compared with a reference instrument yet.
+- The swipe to start is new in 1.8.0. It was tried on a phone at rest, not yet on a real drive.
 - The map, the new export choices and the speed as you pull away are new in 1.7.0. They were tested on recorded and simulated drives, not yet on a new drive. In 10 short recordings from real drives, the usual speed error without OBD-II was about 2.3 km/h against the car's own speed, down from 3.2 km/h.
 - Opening a drive in Google Maps, OsmAnd or Organic Maps hasn't been tried on a phone yet.
 - On a short drive, the app read speed and the VIN from a real car through a Bluetooth LE OBD-II adapter. Classic adapters and Android Auto haven't been tried with a real device or car.

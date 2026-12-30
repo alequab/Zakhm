@@ -384,12 +384,25 @@ private fun SettingsPage(group: SettingsGroup, state: TelemetryUiState, settings
                     DashButton(stringResource(R.string.tool_share_recording), { actions.shareRecording(raw) }, Modifier.fillMaxWidth(), icon = DashIcon.EXPORT)
                 }
             }
-            Section(R.string.section_updates, stringResource(R.string.update_channel_hint)) {
-                UpdateChannelSettings(settings, actions)
+            settings.sendReports?.let { on ->
+                Section(R.string.section_reports, stringResource(R.string.reports_hint)) {
+                    ChoiceRow(listOf(false to stringResource(R.string.reports_off), true to stringResource(R.string.reports_on)), on, actions.setSendReports)
+                }
+            }
+            if (BuildConfig.PLAY_BUILD) {
+                Section { ThisBuild(settings.thisBuild) }
+            } else {
+                Section(R.string.section_updates, stringResource(R.string.update_channel_hint)) {
+                    UpdateChannelSettings(settings, actions)
+                }
             }
         }
     }
 }
+
+/** Isolated left to right, or Arabic text shows "1.6.5-debug" as "debug-1.6.5". */
+@Composable
+private fun ThisBuild(name: String) = Hint(stringResource(R.string.update_this_build, "\u2066$name\u2069"))
 
 @Composable
 private fun UpdateChannelSettings(settings: ScreenSettings, actions: ScreenActions) {
@@ -398,8 +411,7 @@ private fun UpdateChannelSettings(settings: ScreenSettings, actions: ScreenActio
         settings.updateChannel,
         actions.setUpdateChannel,
     )
-    // Isolated left to right, or Arabic text shows "1.6.5-debug" as "debug-1.6.5".
-    if (settings.thisBuild.isNotEmpty()) Hint(stringResource(R.string.update_this_build, "\u2066${settings.thisBuild}\u2069"))
+    if (settings.thisBuild.isNotEmpty()) ThisBuild(settings.thisBuild)
     if (!settings.needsDebugKey) return
     var key by rememberSaveable { mutableStateOf("") }
     if (settings.debugKeyRefused) Hint(stringResource(R.string.debug_key_refused))

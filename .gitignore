@@ -5,6 +5,7 @@ build/
 local.properties
 *.iml
 *.apk
+*.aab
 *.csv.gz
 *.jks
 *.keystore

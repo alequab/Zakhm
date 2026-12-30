@@ -48,7 +48,7 @@ object Updater {
 
     private val server: String get() = BuildConfig.UPDATE_URL.trim().trimEnd('/')
 
-    private val enabled: Boolean get() = server.startsWith("https://")
+    private val enabled: Boolean get() = !BuildConfig.PLAY_BUILD && server.startsWith("https://")
 
     val builtChannel: UpdateChannel get() = UpdateChannel.of(BuildConfig.UPDATE_CHANNEL) ?: UpdateChannel.STABLE
 

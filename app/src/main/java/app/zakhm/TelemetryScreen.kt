@@ -151,6 +151,8 @@ data class ScreenSettings(
     val updateChannel: UpdateChannel = UpdateChannel.STABLE,
     val needsDebugKey: Boolean = false,
     val debugKeyRefused: Boolean = false,
+    /** Null in a build with nowhere to send reports. */
+    val sendReports: Boolean? = null,
     val thisBuild: String = "",
     /** The drive whose map file is being made right now. */
     val preparingTrip: File? = null,
@@ -209,6 +211,9 @@ class ScreenActions(
     val setDriveMode: (Boolean) -> Unit = {},
     val setUpdateChannel: (UpdateChannel) -> Unit = {},
     val saveDebugKey: (String) -> Unit = {},
+    val setSendReports: (Boolean) -> Unit = {},
+    /** The phone is in its place, so speed and G-force begin. */
+    val beginReadings: () -> Unit = {},
 )
 
 
@@ -394,11 +399,13 @@ private fun Dashboard(state: TelemetryUiState, settings: ScreenSettings, actions
     var focus by rememberSaveable { mutableStateOf(startFocus) }
 
     // Drive mode: once the screen has been left untouched a while, only the readings stay, with
-    // the status and the record button. Any touch brings the rest back for another while.
+    // the status and the record button. Any touch brings the rest back for another while. Not before
+    // the swipe that starts the readings: it would be the touch that only brings the rest back.
+    val waiting = state.waitingForSwipe
     var clean by remember { mutableStateOf(false) }
     var touches by remember { mutableIntStateOf(0) }
-    LaunchedEffect(touches, settings.driveMode, showSettings) {
-        if (!settings.driveMode || showSettings) {
+    LaunchedEffect(touches, settings.driveMode, showSettings, waiting) {
+        if (!settings.driveMode || showSettings || waiting) {
             clean = false
             return@LaunchedEffect
         }
@@ -410,7 +417,7 @@ private fun Dashboard(state: TelemetryUiState, settings: ScreenSettings, actions
     val enterDriveMode = {
         actions.setDriveMode(true)
         // Straight to the clean view, so the button visibly does something.
-        clean = true
+        clean = !waiting
     }
 
     if (showSettings) {
@@ -489,18 +496,20 @@ private fun Dashboard(state: TelemetryUiState, settings: ScreenSettings, actions
                 // A short fade through, so the change of view reads as one move. Android's
                 // "remove animations" setting turns it into a cut.
                 AnimatedContent(
-                    targetState = focus,
+                    targetState = waiting to focus,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     transitionSpec = {
                         fadeIn(tween(FOCUS_FADE_IN_MS, delayMillis = FOCUS_FADE_OUT_MS)) togetherWith fadeOut(tween(FOCUS_FADE_OUT_MS))
                     },
                     label = "focus",
-                ) { shown ->
+                ) { (waits, shown) ->
                     @Composable
                     fun meter(modifier: Modifier, large: Boolean) =
                         GPanel(s, settings, peaks, landscape, modifier, tapToFocus(Focus.G), large)
                     val gap = Arrangement.spacedBy(8.dp)
                     when {
+                        // Words to read and one control, with room for the phone's own text size.
+                        waits -> CompositionLocalProvider(LocalDensity provides density) { WaitingPanel(actions.beginReadings, Modifier.fillMaxSize()) }
                         shown == Focus.SPEED -> BigSpeed(s, settings.useMph, Modifier.fillMaxSize(), tapToFocus(Focus.SPEED))
                         shown == Focus.G -> meter(Modifier.fillMaxSize(), large = true)
                         landscape ->

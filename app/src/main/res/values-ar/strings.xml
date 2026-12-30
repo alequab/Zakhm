@@ -42,6 +42,11 @@
     <string name="calibrate_learning">قُد كالمعتاد: زد السرعة وفرمل وانعطف. التعلّم\u00A0%1$s%%</string>
     <string name="calibrating">جارٍ المعايرة</string>
     <string name="phone_in_hand">الهاتف في اليد، توقفت قراءة قوة G مؤقتًا</string>
+    <string name="swipe_title">ثبّت الهاتف في مكانه</string>
+    <string name="swipe_body">تبدأ السرعة وقوة\u00A0G بعد السحب</string>
+    <string name="swipe_label">اسحب للبدء</string>
+    <string name="swipe_action">البدء</string>
+    <string name="notice_swipe_first">اسحب للبدء أولًا، ثم سجّل</string>
 
     <string name="unit_kmh">كم/س</string>
     <string name="unit_mph">ميل/س</string>
@@ -169,6 +174,10 @@
     <string name="drives_recording">جارٍ التسجيل…</string>
     <string name="tools_summary">معايرة، تصفير أعلى القيم</string>
     <string name="tools_hint">المعايرة تجعل التطبيق يتعلّم وضع الهاتف من جديد، وهو يفعل ذلك بنفسه عادةً. وتصفير أعلى القيم يمسح أعلى قيم G لهذه السيارة.</string>
+    <string name="section_reports">ساعد في تحسين زخم</string>
+    <string name="reports_off">لا ترسل شيئًا</string>
+    <string name="reports_on">أرسل التقارير</string>
+    <string name="reports_hint">بعد كل استخدام يصل إلى المطوّر تقرير فيه: طراز الهاتف، وإصدار أندرويد وإصدار التطبيق، ومدة فتح التطبيق، ومصدر السرعة ودقته، والمدة التي احتاجتها قراءة GPS وقوة G لتبدأ وعدد مرات انقطاعها، وهل اتصل محوّل OBD-II، وعدد الرحلات التي سجّلتها، ومكان الخلل إذا توقف التطبيق فجأة. يحمل التقرير رقمًا عشوائيًا، ولا يتضمن موقعك أو سرعتك أو قيم G أو سيارتك أبدًا. وتُحذف التقارير بعد 90 يومًا.</string>
     <string name="section_updates">التحديثات</string>
     <string name="channel_stable">المستقرة</string>
     <string name="channel_debug">التصحيح</string>
@@ -176,12 +185,12 @@
     <string name="update_this_build">هذه النسخة: %1$s</string>
     <string name="debug_key_label">مفتاح التصحيح</string>
     <string name="debug_key_refused">رفض خادم التحديث هذا المفتاح.</string>
-    <string name="guide_step_mount">ثبّت الهاتف في حامل. تصلح أي زاوية ما دام لا يتحرك.</string>
+    <string name="guide_step_mount">ثبّت الهاتف في حامل. تصلح أي زاوية ما دام لا يتحرك. ثم اسحب في الشاشة الرئيسية لتبدأ السرعة وقوة G.</string>
     <string name="guide_step_source">اضغط على السطر الذي تحت اسم السيارة لتختار مصدر السرعة. GPS الهاتف لا يحتاج إلى شيء إضافي.</string>
     <string name="guide_step_drive">قُد السيارة. تظهر السرعة فورًا، وتظهر قوة G بعد أن يشعر التطبيق بتسارع السيارة وفرملتها وانعطافها، خلال نصف دقيقة غالبًا.</string>
     <string name="guide_step_focus">اضغط على عداد السرعة أو دائرة G ليملأ الشاشة. اضغط مرة أخرى لترى الاثنين.</string>
     <string name="guide_step_record">لحفظ رحلة، اضغط «تسجيل»، ثم اضغطه مرة أخرى عند الوصول. أبقِ التطبيق مفتوحًا في الأثناء، فمغادرته تنهي التسجيل. ثم اضغط «الخريطة» لترى الطريق الذي سلكته بألوان سرعتك، ولتفتحه في Google Earth أو خرائط Google أو تطبيق خرائط آخر.</string>
-    <string name="guide_note">إذا أمسكت الهاتف أو حرّكته، تتوقف قراءة قوة G ثم تعود بنفسها.</string>
+    <string name="guide_note">إذا تحرّك الهاتف أثناء القيادة، تتوقف قراءة قوة G ثم تعود بنفسها. وإذا أخذته من مكانه والسيارة واقفة، أو غادرت التطبيق أكثر من 5 دقائق، فأعده إلى مكانه واسحب من جديد.</string>
     <string name="drive_open_earth">فتح Google Earth</string>
     <string name="drive_new_copy">نسخة جديدة</string>
     <string name="drive_no_map_app">تطبيق Google Earth غير مثبّت على هذا الهاتف. ثبّته ثم حاول مرة أخرى.</string>

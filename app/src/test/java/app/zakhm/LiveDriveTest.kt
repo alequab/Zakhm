@@ -9,6 +9,7 @@ import android.hardware.SensorManager
 import android.location.Location
 import android.location.LocationManager
 import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
@@ -20,6 +21,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zakhm.core.TripPoint
@@ -57,7 +60,7 @@ class LiveDriveTest {
     private val sensors = app.getSystemService(SensorManager::class.java)
     private val gps = app.getSystemService(LocationManager::class.java)
     private lateinit var controller: TelemetryController
-    private val looper by lazy { ShadowLooper.getAllLoopers().single { it.thread.name == "telemetry" } }
+    private lateinit var looper: Looper
 
     private val settings = ScreenSettings(
         useMph = false, rotation = RotationMode.AUTO, obdDevices = emptyList(), scanningForAdapters = false, needsBluetoothPermission = false, language = AppLanguage.ENGLISH,
@@ -68,7 +71,7 @@ class LiveDriveTest {
         setTheme = { _, _, _ -> }, selectInput = {}, selectObdDevice = {}, requestBluetooth = {}, scanForAdapters = {},
         toggleObdConnection = {}, selectCar = {}, addCar = {}, renameCar = { _, _ -> }, deleteCar = {},
         saveUnknownCarToCurrent = {}, saveUnknownCarAsNew = {}, skipUnknownCar = {}, toggleRecording = { controller.toggleRecording() },
-        shareRecording = {}, startUpdate = {}, dismissUpdate = {},
+        shareRecording = {}, startUpdate = {}, dismissUpdate = {}, beginReadings = { controller.beginReadings() },
     )
 
     @Before
@@ -76,7 +79,9 @@ class LiveDriveTest {
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
         for (type in listOf(Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_GYROSCOPE)) shadowOf(sensors).addSensor(ShadowSensor.newInstance(type))
         shadowOf(gps).setProviderEnabled(LocationManager.GPS_PROVIDER, true)
+        val before = ShadowLooper.getAllLoopers().toSet()
         controller = TelemetryController(app)
+        looper = ShadowLooper.getAllLoopers().single { it !in before && it.thread.name == "telemetry" }
         controller.start()
         shadowOf(looper).idle()
     }
@@ -148,6 +153,9 @@ class LiveDriveTest {
             val state by controller.state.collectAsState()
             TelemetryScreen(state, UpdateState.None, hasPermission = true, settings, actions())
         }
+        compose.onNodeWithText("Swipe to start").performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        shadowOf(looper).idle()
         val road = SampleDrives.long()
         drive(road.subList(0, 25))
         val before = controller.state.value

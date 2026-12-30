@@ -92,6 +92,9 @@ class TelemetryEngine {
     private var lastGyroTime = Double.NaN
     private var lastStopCheck = Double.NEGATIVE_INFINITY
 
+    /** When the phone's readings began. NaN until they do, and again while the phone is set aside. */
+    private var feltSince = Double.NaN
+
     private var rawGyro = Vec3.ZERO
     private var gyroBias = Vec3.ZERO
     private var gravityMagnitude = STANDARD_GRAVITY
@@ -200,6 +203,10 @@ class TelemetryEngine {
 
     fun onAccel(time: Double, force: Vec3) {
         if (!time.isFinite() || !force.isFinite) return
+        if (feltSince.isNaN()) {
+            feltSince = time
+            now = time
+        }
         now = max(now, time)
         val previous = lastAccelTime
         lastAccelTime = time
@@ -292,6 +299,8 @@ class TelemetryEngine {
         // While the angle looks wrong, the phone's side of the comparison is wrong too.
         if (phoneSpeedKnown() && mountMismatches == 0) timing.add(stamped, reported, ::phoneSpeedAt) else timing.breakChain()
         val fixTime = stamped - (timing.lag ?: 0.0)
+        // Part of what happened between two speed readings teaches nothing if the phone only felt the rest of it.
+        val felt = fixTime >= feltSince
 
         val wokeUp = !isCar && gpsAtZero && reported >= GPS_WAKE_SPEED && lastStillness != Stillness.PARKED && !inHand
         if (!isCar) gpsAtZero = reported < GPS_ZERO_SPEED
@@ -335,7 +344,7 @@ class TelemetryEngine {
             mountCheckTime = Double.NaN
             straightRun.clear()
         }
-        if (!inHand && mountWasMoved(fixTime, measured)) {
+        if (!inHand && felt && mountWasMoved(fixTime, measured)) {
             resetMount()
             peaks = peaksBeforeMismatch
             speedFilter.restartFrom(measured, max(sigma, MIN_GPS_SIGMA))
@@ -348,7 +357,7 @@ class TelemetryEngine {
         // Kept with the time it was stamped, not moved back by its delay, as this says how fresh it is.
         lastUsableFix = fix.copy(time = stamped, speed = measured)
         // Whatever the sensors felt in a hand would teach the wrong axes.
-        if (inHand) {
+        if (inHand || !felt) {
             anchorTime = Double.NaN
             return
         }
@@ -423,6 +432,33 @@ class TelemetryEngine {
         peakSignal = null
     }
 
+    /**
+     * The phone is being put in its place, and its readings stop until it is there. What it felt last says nothing
+     * about where it will sit, so its angle is compared again first, as after a break. Speed goes on from GPS or
+     * the car alone; see [passTime].
+     */
+    fun setAside() {
+        forgetLastMoments()
+        feltSince = Double.NaN
+        history.clear()
+        stopped = false
+        mountCheckTime = Double.NaN
+        parkedSince = Double.NaN
+        lastStillness = Stillness.UNKNOWN
+        inHand = false
+        lastShake = Double.NEGATIVE_INFINITY
+        mountUnchecked = mountUp != null
+        // Taken out of its place, it may be put in another car next.
+        forwardFromThisDrive = false
+    }
+
+    /** Moves the clock on to [time] while the phone is set aside, as its readings do otherwise. */
+    fun passTime(time: Double) {
+        if (time <= now) return
+        speedFilter.predict(time - now, null)
+        now = time
+    }
+
     fun snapshot(): TelemetrySnapshot {
         val up = mountUp
         val fwd = forward
@@ -482,7 +518,7 @@ class TelemetryEngine {
         val age = now - fix.time
         return when {
             age <= LIVE_SECONDS -> SpeedSource.LIVE
-            forward != null && age <= MAX_ESTIMATE_SECONDS &&
+            forward != null && !feltSince.isNaN() && age <= MAX_ESTIMATE_SECONDS &&
                 speedFilter.sigma <= MAX_ESTIMATE_SIGMA -> SpeedSource.ESTIMATED
             else -> SpeedSource.NO_SIGNAL
         }
@@ -830,12 +866,18 @@ class TelemetryEngine {
         forward = null
         mountUnchecked = false
         forwardFromThisDrive = false
-        restDown.clear()
-        movingByFeel = Double.NaN
         // What the phone felt with a wrong angle would teach a false delay: it once came out at 1.7 s.
         carTiming.forgetReadings()
         gpsTiming.forgetReadings()
         learner.reset()
+        forgetLastMoments()
+    }
+
+    /** Drops what the phone felt lately and hasn't been drawn a conclusion from yet. */
+    private fun forgetLastMoments() {
+        restDown.clear()
+        pushedChecks = 0
+        movingByFeel = Double.NaN
         anchorTime = Double.NaN
         smoothedAccel = null
         peakSignal = null
