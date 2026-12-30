@@ -35,7 +35,7 @@
     <string name="status_no_signal">لا توجد إشارة سرعة</string>
     <string name="status_gps_lost">انقطع GPS: السرعة تقديرية</string>
     <string name="status_gps">GPS</string>
-    <string name="status_accuracy">±%1$s %2$s</string>
+    <string name="status_accuracy">\u200F±%1$s %2$s</string>
     <string name="status_satellites">الأقمار: %1$s</string>
 
     <string name="calibrate_stop">جارٍ تحديد زاوية الهاتف. أبقِه ثابتًا، أو ابدأ القيادة فقط</string>
@@ -172,12 +172,17 @@
     <string name="group_g">قوة G</string>
     <string name="back">رجوع</string>
     <string name="drives_recording">جارٍ التسجيل…</string>
-    <string name="tools_summary">معايرة، تصفير أعلى القيم</string>
+    <string name="tools_summary">معايرة، تصفير أعلى القيم، الخصوصية</string>
     <string name="tools_hint">المعايرة تجعل التطبيق يتعلّم وضع الهاتف من جديد، وهو يفعل ذلك بنفسه عادةً. وتصفير أعلى القيم يمسح أعلى قيم G لهذه السيارة.</string>
     <string name="section_reports">ساعد في تحسين زخم</string>
     <string name="reports_off">لا ترسل شيئًا</string>
     <string name="reports_on">أرسل التقارير</string>
-    <string name="reports_hint">بعد كل استخدام يصل إلى المطوّر تقرير فيه: طراز الهاتف، وإصدار أندرويد وإصدار التطبيق، ومدة فتح التطبيق، ومصدر السرعة ودقته، والمدة التي احتاجتها قراءة GPS وقوة G لتبدأ وعدد مرات انقطاعها، وهل اتصل محوّل OBD-II، وعدد الرحلات التي سجّلتها، ومكان الخلل إذا توقف التطبيق فجأة. يحمل التقرير رقمًا عشوائيًا، ولا يتضمن موقعك أو سرعتك أو قيم G أو سيارتك أبدًا. وتُحذف التقارير بعد 90 يومًا.</string>
+    <string name="reports_hint">بعد كل استخدام يصل إلى المطوّر تقرير فيه: طراز الهاتف، وإصدار أندرويد وإصدار التطبيق، ومدة فتح التطبيق، ومصدر السرعة ودقته، والمدة التي احتاجتها قراءة GPS وقوة G لتبدأ وعدد مرات انقطاعها، وهل اتصل محوّل OBD-II، وعدد الرحلات التي سجّلتها، ومكان الخلل إذا توقف التطبيق فجأة. يحمل التقرير رقمًا عشوائيًا، ولا يتضمن موقعك أو سرعتك أو قيم G أو سيارتك أبدًا. وتُحذف التقارير بعد 90 يومًا. لا تشغّل هذا الخيار إلا إذا كان عمرك 16 سنة أو أكثر.</string>
+    <string name="section_privacy">الخصوصية</string>
+    <string name="privacy_open">قراءة سياسة الخصوصية</string>
+    <string name="privacy_hint">ما يقرؤه التطبيق، وما يبقى على هاتفك، وما يمكن أن يغادره. تُفتح الصفحة في المتصفح.</string>
+    <string name="privacy_url">https://github.com/alequab/Zakhm/blob/main/PRIVACY.md</string>
+    <string name="privacy_no_browser">لا يوجد على هذا الهاتف تطبيق يفتح صفحات الويب.</string>
     <string name="section_updates">التحديثات</string>
     <string name="channel_stable">المستقرة</string>
     <string name="channel_debug">التصحيح</string>

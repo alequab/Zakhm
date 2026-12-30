@@ -3,6 +3,9 @@ package app.zakhm
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.AdaptiveIconDrawable
+import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
+import android.text.TextPaint
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,6 +53,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zakhm.core.CalibrationState
@@ -549,6 +553,27 @@ class ScreenRenderTest {
         compose.onNodeWithText("40%", substring = true).assertExists()
         compose.onNodeWithText("الأقمار: 18", substring = true).assertExists()
         save("portrait-ar-learning")
+    }
+
+    /**
+     * How far from the left Android puts the second letter of each part, away from the edges where two directions meet. Only
+     * its own layout tells: it orders nested direction marks (U+2067) differently from the Unicode rules.
+     */
+    private fun arabicPlaces(line: String, vararg parts: String): List<Float> {
+        val layout = StaticLayout.Builder.obtain(line, 0, line.length, TextPaint().apply { textSize = 40f }, 2000)
+            .setTextDirection(TextDirectionHeuristics.RTL).build()
+        return parts.map { layout.getPrimaryHorizontal(line.indexOf(it) + 1) }
+    }
+
+    /** "GPS" is a Latin word, so a number right after it jumps to its other side in an Arabic line. */
+    @Test
+    @Config(qualifiers = "ar-w393dp-h851dp-port-xxhdpi")
+    fun theArabicGpsLineReadsInOrder() {
+        show(state().copy(selectedInput = SpeedInput.PHONE, activeInput = SpeedInput.PHONE))
+        save("portrait-ar-gps")
+        val line = compose.onNodeWithText("الأقمار: 18", substring = true).fetchSemanticsNode().config[SemanticsProperties.Text].first().text
+        val places = arabicPlaces(line, "GPS", "0.7", "كم", "الأقمار", "18")
+        assertEquals(line, places.sortedDescending(), places)
     }
 
     @Test

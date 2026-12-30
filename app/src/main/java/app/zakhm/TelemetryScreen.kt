@@ -212,6 +212,7 @@ class ScreenActions(
     val setUpdateChannel: (UpdateChannel) -> Unit = {},
     val saveDebugKey: (String) -> Unit = {},
     val setSendReports: (Boolean) -> Unit = {},
+    val openPrivacyPolicy: () -> Unit = {},
     /** The phone is in its place, so speed and G-force begin. */
     val beginReadings: () -> Unit = {},
 )

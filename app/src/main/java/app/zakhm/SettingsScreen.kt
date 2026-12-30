@@ -389,6 +389,10 @@ private fun SettingsPage(group: SettingsGroup, state: TelemetryUiState, settings
                     ChoiceRow(listOf(false to stringResource(R.string.reports_off), true to stringResource(R.string.reports_on)), on, actions.setSendReports)
                 }
             }
+            Section(R.string.section_privacy, stringResource(R.string.privacy_hint)) {
+                // Leaving the app would end a drive being recorded.
+                DashButton(stringResource(R.string.privacy_open), actions.openPrivacyPolicy, Modifier.fillMaxWidth(), enabled = !state.recording)
+            }
             if (BuildConfig.PLAY_BUILD) {
                 Section { ThisBuild(settings.thisBuild) }
             } else {

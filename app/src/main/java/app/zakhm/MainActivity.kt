@@ -23,6 +23,7 @@ import android.os.LocaleList
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.widget.Toast
 import android.view.FrameMetrics
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -369,6 +370,7 @@ class MainActivity : ComponentActivity() {
                 viewModel.chooseChannel(UpdateChannel.DEBUG, key)
             },
             setSendReports = viewModel::setSendReports,
+            openPrivacyPolicy = ::openPrivacyPolicy,
         )
     }
 
@@ -434,6 +436,14 @@ class MainActivity : ComponentActivity() {
             startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
         } catch (_: ActivityNotFoundException) {
             startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+
+    private fun openPrivacyPolicy() {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.privacy_url))))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.privacy_no_browser, Toast.LENGTH_LONG).show()
         }
     }
 

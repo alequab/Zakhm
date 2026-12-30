@@ -22,9 +22,9 @@ android {
         applicationId = "app.zakhm"
         minSdk = 26
         targetSdk = 36
-        versionCode = 30
+        versionCode = 31
         val debugBuild = providers.gradleProperty("zakhmDebugBuild").getOrElse("false") == "true"
-        versionName = "1.8.0" + if (debugBuild) "-debug" else ""
+        versionName = "1.8.1" + if (debugBuild) "-debug" else ""
         check(!(playBuild && debugBuild)) { "The debug build carries a key, so it can't go to Google Play." }
 
         val server = providers.gradleProperty("zakhmUpdateUrl").getOrElse("").trim().trimEnd('/')

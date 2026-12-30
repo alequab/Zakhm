@@ -1,6 +1,7 @@
 package app.zakhm
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -30,6 +32,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.IOException
+import java.util.Locale
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -156,11 +159,11 @@ class UsageReportsTest {
         }
     }
 
-    private fun tools(sendReports: Boolean?, arabic: Boolean = false, onChoice: (Boolean) -> Unit = {}) = compose.setContent {
+    private fun tools(sendReports: Boolean?, arabic: Boolean = false, recording: Boolean = false, openPolicy: () -> Unit = {}, onChoice: (Boolean) -> Unit = {}) = compose.setContent {
         DashTheme(CarTheme.DEFAULT) {
             Box(Modifier.fillMaxSize().background(Background).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 SettingsScreen(
-                    TelemetryUiState(),
+                    TelemetryUiState(recording = recording),
                     ScreenSettings(
                         useMph = false, rotation = RotationMode.AUTO, obdDevices = emptyList(), scanningForAdapters = false, needsBluetoothPermission = false,
                         language = if (arabic) AppLanguage.ARABIC else AppLanguage.ENGLISH, sendReports = sendReports, thisBuild = "1.8.0 (30)",
@@ -170,7 +173,7 @@ class UsageReportsTest {
                         setTheme = { _, _, _ -> }, selectInput = {}, selectObdDevice = {}, requestBluetooth = {}, scanForAdapters = {},
                         toggleObdConnection = {}, selectCar = {}, addCar = {}, renameCar = { _, _ -> }, deleteCar = {},
                         saveUnknownCarToCurrent = {}, saveUnknownCarAsNew = {}, skipUnknownCar = {}, toggleRecording = {},
-                        shareRecording = {}, startUpdate = {}, dismissUpdate = {}, setSendReports = onChoice,
+                        shareRecording = {}, startUpdate = {}, dismissUpdate = {}, setSendReports = onChoice, openPrivacyPolicy = openPolicy,
                     ),
                     onClose = {},
                     startPage = "TOOLS",
@@ -193,6 +196,7 @@ class UsageReportsTest {
         val chosen = mutableListOf<Boolean>()
         tools(sendReports = false) { chosen += it }
         compose.onNodeWithText("never your location", substring = true).assertExists()
+        compose.onNodeWithText("only if you're 16 or older", substring = true).assertExists()
         compose.onNodeWithText("Send reports").performScrollTo().performClick()
         assertEquals(listOf(true), chosen)
         compose.onNodeWithText("This build: \u20661.8.0 (30)\u2069").assertExists()
@@ -205,11 +209,32 @@ class UsageReportsTest {
         tools(sendReports = true, arabic = true)
         compose.onNodeWithText("أرسل التقارير").performScrollTo().assertIsDisplayed()
         save("tools-reports-ar-320-text150")
+        compose.onNodeWithText("قراءة سياسة الخصوصية").performScrollTo().assertIsDisplayed()
+        save("tools-privacy-ar-320-text150")
     }
 
     @Test
     fun aBuildWithNoServerHasNoSuchChoice() {
-        tools(sendReports = null)
+        var opened = 0
+        tools(sendReports = null, openPolicy = { opened++ })
         compose.onNodeWithText("Help improve Zakhm").assertDoesNotExist()
+        // Google wants the policy inside the app, whatever the build sends.
+        compose.onNodeWithText("Read the privacy policy").performScrollTo().performClick()
+        assertEquals(1, opened)
+        save("tools-privacy")
+    }
+
+    @Test
+    fun thePolicyCannotBeOpenedWhileADriveIsRecorded() {
+        tools(sendReports = false, recording = true)
+        compose.onNodeWithText("Read the privacy policy").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun bothLanguagesOpenTheSamePublicPolicy() {
+        val page = "https://github.com/alequab/Zakhm/blob/main/PRIVACY.md"
+        assertEquals("$page#english", context.getString(R.string.privacy_url))
+        val arabic = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag("ar")) })
+        assertEquals(page, arabic.getString(R.string.privacy_url))
     }
 }

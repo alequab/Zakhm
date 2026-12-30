@@ -54,9 +54,9 @@
 - عندما تلغي تثبيت التطبيق، يُحذف كل ما حفظه على هاتفك. أما الملفات التي صدّرتها إلى تطبيقات أخرى فتبقى فيها.
 - يمكنك سحب إذن الموقع أو البلوتوث في أي وقت من إعدادات Android. ودون الموقع الدقيق لا تعمل شاشة السرعة وقوة G.
 
-### الأطفال
+### العمر
 
-زخم موجّه إلى السائقين، وليس موجّهًا إلى الأطفال، ولا يجمع بيانات عنهم عن علم.
+زخم موجّه إلى من بلغ 14 سنة أو أكثر، أما تقارير الاستخدام فلمن بلغ 16 سنة أو أكثر فقط. وليس التطبيق موجّهًا إلى الأطفال الأصغر سنًا، ولا يجمع بيانات عنهم عن علم.
 
 ### التغييرات في هذه السياسة
 
@@ -120,9 +120,9 @@ A report never contains your location, speed, G values or car. Reports are used 
 - When you uninstall the app, everything it saved on your phone is deleted. Files that you exported to other apps stay there.
 - You can take back the location or Bluetooth permission at any time in Android's settings. Without precise location, the speed and G-force screen doesn't work.
 
-### Children
+### Age
 
-Zakhm is for drivers. It isn't aimed at children and doesn't knowingly collect data about them.
+Zakhm is for people aged 14 or older, and usage reports are only for people aged 16 or older. The app isn't aimed at younger children and doesn't knowingly collect data about them.
 
 ### Changes to this policy
 
