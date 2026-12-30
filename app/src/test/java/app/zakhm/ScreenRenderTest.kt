@@ -2,8 +2,28 @@ package app.zakhm
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +54,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zakhm.core.CalibrationState
 import app.zakhm.core.CarProfile
+import app.zakhm.core.CarRegistry
 import app.zakhm.core.CarTheme
 import app.zakhm.core.Peaks
 import app.zakhm.core.SpeedInput
@@ -630,6 +651,127 @@ class ScreenRenderTest {
         save("readme-drives-$name")
     }
 
+    /**
+     * Google Play's pictures: phone screens of 1080 x 1920 pixels with a line over each, the banner and the icon.
+     * Saved to `build/screens/store-*.png` and uploaded in Play Console by hand.
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-port-xxhdpi")
+    fun storeScreensEnglish() = storeScreens(
+        "en", AppLanguage.ENGLISH, "Family car",
+        listOf(
+            "Speed and G-force, live", "Your drive, coloured by speed", "Three styles of G-force meter",
+            "Open drives in Google Earth", "A theme for each car", "Full screen with one tap",
+        ),
+    )
+
+    @Test
+    @Config(qualifiers = "ar-w360dp-h640dp-port-xxhdpi")
+    fun storeScreensArabic() = storeScreens(
+        "ar", AppLanguage.ARABIC, "سيارة العائلة",
+        listOf(
+            "السرعة وقوة G لحظة بلحظة", "رحلتك ملوّنة حسب السرعة", "ثلاثة أشكال لمقياس G",
+            "افتح رحلاتك في Google Earth", "مظهر لكل سيارة", "ملء الشاشة بلمسة واحدة",
+        ),
+    )
+
+    private fun storeScreens(name: String, language: AppLanguage, secondCar: String, lines: List<String>) {
+        val drives = SampleDrives.saveAll(folder.root)
+        val shown = settings.copy(language = language)
+        // Speed from the phone alone, as most people will use it.
+        fun phone(preset: ThemePreset, snapshot: TelemetrySnapshot = driving) = state(snapshot = snapshot.copy(speedSigmaMps = null)).copy(
+            selectedInput = SpeedInput.PHONE, activeInput = SpeedInput.PHONE, obdState = ObdState.IDLE, obdAddress = null, satellitesUsed = null, trips = drives,
+            cars = listOf(CarProfile("a", CarRegistry.DEFAULT_NAME, theme = preset.theme), CarProfile("b", secondCar, theme = ThemePreset.BLUE.theme)),
+        )
+        val presets = listOf(ThemePreset.AMBER, ThemePreset.AMBER, ThemePreset.BLUE, ThemePreset.AMBER, ThemePreset.GREEN, ThemePreset.RED)
+        var page by mutableStateOf(0)
+        compose.setContent {
+            val preset = presets[page]
+            StoreFrame(lines[page], preset.theme) {
+                when (page) {
+                    0 -> TelemetryScreen(phone(preset), UpdateState.None, true, shown, actions)
+                    1, 3 -> MapScreen(phone(preset), shown, actions, onClose = {}, startDrive = drives.first().file.name)
+                    2 -> TelemetryScreen(phone(preset, brakingRight), UpdateState.None, true, shown.copy(gStyle = GStyle.WINDOW), actions)
+                    4 -> Box(Modifier.fillMaxSize().background(Background).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        SettingsScreen(phone(preset), shown, actions, onClose = {}, startPage = SettingsGroup.CAR.name)
+                    }
+                    else -> TelemetryScreen(phone(preset), UpdateState.None, true, shown, actions, startFocus = Focus.SPEED)
+                }
+            }
+        }
+        // The export page follows the drive's own, whose map is drawn by then.
+        listOf(0, 1, 3, 2, 4, 5).forEach {
+            page = it
+            compose.waitForIdle()
+            when (it) {
+                1 -> {
+                    // The drive is read on another thread.
+                    val profile = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo)
+                    compose.waitUntil(10_000) { compose.onAllNodes(profile).fetchSemanticsNodes().isNotEmpty() }
+                    compose.onNode(profile).performSemanticsAction(SemanticsActions.SetProgress) { set -> set(118f) }
+                }
+                3 -> compose.onNodeWithText(compose.activity.getString(R.string.map_export)).performClick()
+                4 -> compose.onAllNodes(hasScrollAction()).onFirst()
+                    .performScrollToNode(hasText(compose.activity.getString(R.string.theme_customize)))
+            }
+            save("store-$name-${it + 1}")
+        }
+    }
+
+    /** One line over the app's screen, which is laid out for a common phone and drawn smaller. */
+    @Composable
+    private fun StoreFrame(line: String, theme: CarTheme, screen: @Composable () -> Unit) = DashTheme(theme) {
+        val edge = RoundedCornerShape(26.dp)
+        Column(Modifier.fillMaxSize().background(Background), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.fillMaxWidth().height(84.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                Text(line, color = Primary, fontSize = 23.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            }
+            Box(Modifier.size(292.dp, 536.dp).clip(edge).border(1.5.dp, PanelEdge, edge)) {
+                val here = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(here.density * 292 / 400, here.fontScale), content = screen)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w512dp-h250dp-land-xhdpi")
+    fun storeBannerEnglish() = storeBanner("en", "Speed and G-force on your phone")
+
+    @Test
+    @Config(qualifiers = "ar-w512dp-h250dp-land-xhdpi")
+    fun storeBannerArabic() = storeBanner("ar", "سرعة السيارة وقوة G على هاتفك")
+
+    private fun storeBanner(name: String, line: String) {
+        compose.setContent {
+            DashTheme(CarTheme.DEFAULT) {
+                Row(Modifier.fillMaxSize().background(Background).padding(horizontal = 24.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.app_name), color = Accent, fontSize = 50.sp, lineHeight = 68.sp, fontWeight = FontWeight.Bold)
+                        Text(line, color = Primary, fontSize = 18.sp, lineHeight = 26.sp)
+                    }
+                    GMeter(driving, GView.CAR, 1.0, GStyle.CIRCLE, Modifier.fillMaxHeight().aspectRatio(1.45f))
+                }
+            }
+        }
+        save("store-banner-$name")
+    }
+
+    /** The app's icon as Play wants it: a full square, which Play rounds by itself. */
+    @Test
+    fun storeIcon() {
+        val icon = compose.activity.getDrawable(R.mipmap.ic_launcher) as AdaptiveIconDrawable
+        val side = 512
+        // A launcher shows the middle 72 of a layer's 108 parts.
+        val outside = side / 4
+        val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        for (layer in listOf(icon.background, icon.foreground)) {
+            layer.setBounds(-outside, -outside, side + outside, side + outside)
+            layer.draw(Canvas(bitmap))
+        }
+        val dir = File("build/screens").apply { mkdirs() }
+        File(dir, "store-icon.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     /** The main controls are named, and the map opens from the dashboard and comes back to it. */
     @Test
     fun theMapOpensFromTheDashboard() {
@@ -672,5 +814,7 @@ class ScreenRenderTest {
             totalG = 0.38,
             peaks = Peaks(accel = 0.31, brake = 0.48, left = 0.39, right = 0.65),
         )
+
+        val brakingRight = driving.copy(longitudinalG = -0.30, lateralG = -0.58, totalG = 0.65)
     }
 }
